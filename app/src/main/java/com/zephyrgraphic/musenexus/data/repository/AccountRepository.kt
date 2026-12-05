@@ -40,4 +40,17 @@ class AccountRepository @Inject constructor(
         dao.deleteAccount(account)
         runCatching { ProfileManager.deleteProfile(account.profileId) }
     }
+
+    /**
+     * Logout: wipe the profile's cookies/storage but keep the account row.
+     * The empty profile is recreated on the next open.
+     */
+    suspend fun logoutAccount(account: AccountEntity) {
+        runCatching { ProfileManager.deleteProfile(account.profileId) }
+        dao.updateLoginStatus(account.id, false)
+        dao.updateQuota(account.id, null, 0L)
+    }
+
+    suspend fun updateQuota(id: String, quota: String?, syncedAt: Long) =
+        dao.updateQuota(id, quota, syncedAt)
 }
