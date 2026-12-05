@@ -61,7 +61,19 @@ fun GroupChatScreen(
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Pilih akun tujuan:", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Pilih akun tujuan (${state.selectedIds.size} dipilih)",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.TextButton(onClick = { viewModel.selectAll(accounts) }) {
+                    Text("Semua")
+                }
+                androidx.compose.material3.TextButton(onClick = { viewModel.clearSelection() }) {
+                    Text("Bersihkan")
+                }
+            }
             if (accounts.isEmpty()) {
                 Text("Belum ada akun. Tambah akun dulu dari Dashboard.")
             } else {
@@ -89,15 +101,14 @@ fun GroupChatScreen(
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = {
-                        viewModel.startBroadcast(accounts)
-                        onStartBroadcast()
-                    },
-                    enabled = canSend
-                ) { Text("Kirim ke ${state.selectedIds.size} akun") }
-            }
+            Button(
+                onClick = {
+                    viewModel.startBroadcast(accounts)
+                    onStartBroadcast()
+                },
+                enabled = canSend,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Kirim ke ${state.selectedIds.size} akun") }
             Text(
                 "Pengiriman berjalan satu per satu di WebView yang terlihat (bukan headless). " +
                     "Kalau tombol kirim di halaman tidak ditemukan, kamu akan diminta mengetuknya manual per akun. " +
