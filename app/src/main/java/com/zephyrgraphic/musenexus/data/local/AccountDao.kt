@@ -36,6 +36,12 @@ interface AccountDao {
     @Query("UPDATE accounts SET quotaInfo = :quota, quotaSyncedAt = :syncedAt WHERE id = :id")
     suspend fun updateQuota(id: String, quota: String?, syncedAt: Long)
 
+    @Query("UPDATE accounts SET proxyHost = :host, proxyPort = :port WHERE id = :id")
+    suspend fun updateProxy(id: String, host: String?, port: Int?)
+
+    @Query("SELECT * FROM accounts ORDER BY lastUsedTimestamp DESC")
+    suspend fun getAllAccountsOnce(): List<AccountEntity>
+
     @Delete
     suspend fun deleteAccount(account: AccountEntity)
 }
