@@ -53,6 +53,8 @@ class AccountRepository @Inject constructor(
 
     suspend fun setProxy(id: String, host: String?, port: Int?) = dao.updateProxy(id, host, port)
 
+    suspend fun setNotifyEnabled(id: String, enabled: Boolean) = dao.updateNotifyEnabled(id, enabled)
+
     suspend fun updateQuota(id: String, quota: String?, syncedAt: Long) =
         dao.updateQuota(id, quota, syncedAt)
 }
