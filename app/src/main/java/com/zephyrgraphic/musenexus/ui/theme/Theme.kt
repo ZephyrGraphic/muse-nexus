@@ -21,8 +21,20 @@ fun MuseNexusTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> darkColorScheme()
-        else -> lightColorScheme()
+        darkTheme -> darkColorScheme(
+            primary = ClayPrimaryDark,
+            secondary = ClaySecondaryDark,
+            tertiary = ClayTertiaryDark,
+            background = ClayBackgroundDark,
+            surface = ClaySurfaceDark
+        )
+        else -> lightColorScheme(
+            primary = ClayPrimary,
+            secondary = ClaySecondary,
+            tertiary = ClayTertiary,
+            background = ClayBackground,
+            surface = ClaySurface
+        )
     }
     MaterialTheme(colorScheme = colorScheme, content = content)
 }
