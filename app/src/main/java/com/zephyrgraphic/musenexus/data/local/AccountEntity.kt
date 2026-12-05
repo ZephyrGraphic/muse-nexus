@@ -1,0 +1,25 @@
+package com.zephyrgraphic.musenexus.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import java.util.UUID
+
+/**
+ * One Muse.ai account. Cookies/passwords are NEVER stored here:
+ * the session lives inside the WebView profile named [profileId]
+ * (see AndroidX WebKit ProfileStore, PRD F-02).
+ */
+@Entity(
+    tableName = "accounts",
+    indices = [Index(value = ["profileId"], unique = true)]
+)
+data class AccountEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val displayName: String,
+    val email: String? = null,
+    val profileId: String,
+    val isLoggedIn: Boolean = false,
+    val lastUsedTimestamp: Long = 0L,
+    val lastUrl: String? = null
+)
