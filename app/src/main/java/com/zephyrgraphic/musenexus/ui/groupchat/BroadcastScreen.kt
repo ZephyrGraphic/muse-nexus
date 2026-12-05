@@ -58,6 +58,19 @@ fun BroadcastScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             if (summaryMode || current == null) {
+                // F-12: local notification with the broadcast outcome.
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                androidx.compose.runtime.LaunchedEffect(items.size) {
+                    if (items.isNotEmpty()) {
+                        com.zephyrgraphic.musenexus.data.notify.NotificationHelper
+                            .notifyBroadcastFinished(
+                                ctx,
+                                sent = items.count { it.status == BroadcastStatus.SENT },
+                                manual = items.count { it.status == BroadcastStatus.NEEDS_MANUAL },
+                                failed = items.count { it.status == BroadcastStatus.FAILED }
+                            )
+                    }
+                }
                 Text(
                     "Ringkasan pengiriman:",
                     style = MaterialTheme.typography.titleMedium,
