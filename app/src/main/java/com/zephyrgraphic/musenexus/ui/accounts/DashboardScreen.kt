@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,12 +51,19 @@ fun DashboardScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var accountToDelete by remember { mutableStateOf<AccountEntity?>(null) }
     var accountToRename by remember { mutableStateOf<AccountEntity?>(null) }
+    var showLockSettings by remember { mutableStateOf(false) }
+    val settingsViewModel: com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel =
+        androidx.hilt.navigation.compose.hiltViewModel()
+    val biometricEnabled by settingsViewModel.biometricLockEnabled.collectAsState()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Muse Nexus") },
                 actions = {
+                    IconButton(onClick = { showLockSettings = true }) {
+                        Icon(Icons.Filled.Lock, contentDescription = "Pengaturan kunci aplikasi")
+                    }
                     IconButton(onClick = onOpenGroupChat) {
                         Icon(Icons.Filled.Groups, contentDescription = "Group Chat")
                     }
@@ -103,6 +112,25 @@ fun DashboardScreen(
             onConfirm = { name ->
                 viewModel.addAccount(name)
                 showAddDialog = false
+            }
+        )
+    }
+
+    if (showLockSettings) {
+        AlertDialog(
+            onDismissRequest = { showLockSettings = false },
+            title = { Text("Kunci Aplikasi") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Kunci biometrik / PIN perangkat", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = biometricEnabled,
+                        onCheckedChange = { settingsViewModel.setBiometricLockEnabled(it) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLockSettings = false }) { Text("Tutup") }
             }
         )
     }
