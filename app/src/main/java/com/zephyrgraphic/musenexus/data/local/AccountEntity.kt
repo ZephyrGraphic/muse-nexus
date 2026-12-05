@@ -21,5 +21,8 @@ data class AccountEntity(
     val profileId: String,
     val isLoggedIn: Boolean = false,
     val lastUsedTimestamp: Long = 0L,
-    val lastUrl: String? = null
+    val lastUrl: String? = null,
+    /** Last quota/usage text scraped from the Muse.ai page (F-08), if detected. */
+    val quotaInfo: String? = null,
+    val quotaSyncedAt: Long = 0L
 )
