@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -64,6 +65,7 @@ fun DashboardScreen(
     var accountToDelete by remember { mutableStateOf<AccountEntity?>(null) }
     var accountToRename by remember { mutableStateOf<AccountEntity?>(null) }
     var accountToLogout by remember { mutableStateOf<AccountEntity?>(null) }
+    var accountToProxy by remember { mutableStateOf<AccountEntity?>(null) }
     var showLockSettings by remember { mutableStateOf(false) }
     var showThemeSettings by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -221,7 +223,8 @@ fun DashboardScreen(
                         },
                         onDelete = { accountToDelete = account },
                         onRename = { accountToRename = account },
-                        onLogout = { accountToLogout = account }
+                        onLogout = { accountToLogout = account },
+                        onProxy = { accountToProxy = account }
                     )
                 }
             }
@@ -321,6 +324,21 @@ fun DashboardScreen(
         )
     }
 
+    accountToProxy?.let { account ->
+        ProxyDialog(
+            account = account,
+            onDismiss = { accountToProxy = null },
+            onSave = { host, port ->
+                viewModel.setProxy(account, host, port)
+                accountToProxy = null
+            },
+            onClear = {
+                viewModel.setProxy(account, null, null)
+                accountToProxy = null
+            }
+        )
+    }
+
     accountToRename?.let { account ->
         RenameAccountDialog(
             account = account,
@@ -356,7 +374,8 @@ private fun AccountCard(
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onRename: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onProxy: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
@@ -401,12 +420,21 @@ private fun AccountCard(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+                if (account.proxyHost != null && account.proxyPort != null) {
+                    Text(
+                        text = "Proxy: ${account.proxyHost}:${account.proxyPort}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
             TextButton(onClick = onClick) { Text("Switch") }
             if (account.isLoggedIn) {
                 IconButton(onClick = onLogout) {
                     Icon(Icons.Filled.Logout, contentDescription = "Logout akun")
                 }
+            }
+            IconButton(onClick = onProxy) {
+                Icon(Icons.Filled.VpnKey, contentDescription = "Atur proxy akun")
             }
             IconButton(onClick = onRename) {
                 Icon(Icons.Filled.Edit, contentDescription = "Ganti nama akun")
@@ -467,6 +495,63 @@ fun RenameAccountDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
+fun ProxyDialog(
+    account: AccountEntity,
+    onDismiss: () -> Unit,
+    onSave: (String, Int) -> Unit,
+    onClear: () -> Unit
+) {
+    var host by remember(account.id) { mutableStateOf(account.proxyHost ?: "") }
+    var port by remember(account.id) { mutableStateOf(account.proxyPort?.toString() ?: "") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Proxy — ${account.displayName}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Proxy diterapkan saat akun ini dibuka (ProxyController Android " +
+                        "bersifat global per aplikasi, jadi proxy akun yang sedang aktif yang berlaku)."
+                )
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text("Host (mis. 103.152.1.20)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { port = it },
+                    label = { Text("Port (mis. 8080)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when (val r = com.zephyrgraphic.musenexus.data.webview.ProxyInput.parse(host, port)) {
+                    is com.zephyrgraphic.musenexus.data.webview.ProxyInput.Result.Valid ->
+                        onSave(r.host, r.port)
+                    is com.zephyrgraphic.musenexus.data.webview.ProxyInput.Result.Invalid ->
+                        error = r.reason
+                }
+            }) { Text("Simpan") }
+        },
+        dismissButton = {
+            Row {
+                if (account.proxyHost != null) {
+                    TextButton(onClick = onClear) { Text("Hapus Proxy") }
+                }
+                TextButton(onClick = onDismiss) { Text("Batal") }
+            }
         }
     )
 }
