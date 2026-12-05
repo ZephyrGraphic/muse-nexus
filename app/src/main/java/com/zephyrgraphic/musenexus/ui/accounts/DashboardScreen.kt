@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,6 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,10 +56,42 @@ fun DashboardScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var accountToDelete by remember { mutableStateOf<AccountEntity?>(null) }
     var accountToRename by remember { mutableStateOf<AccountEntity?>(null) }
+    var accountToLogout by remember { mutableStateOf<AccountEntity?>(null) }
     var showLockSettings by remember { mutableStateOf(false) }
+    var showThemeSettings by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var importMessage by remember { mutableStateOf<String?>(null) }
     val settingsViewModel: com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel =
         androidx.hilt.navigation.compose.hiltViewModel()
     val biometricEnabled by settingsViewModel.biometricLockEnabled.collectAsState()
+    val themeMode by settingsViewModel.themeMode.collectAsState()
+    val dynamicColor by settingsViewModel.dynamicColor.collectAsState()
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(viewModel.exportJson().toByteArray(Charsets.UTF_8))
+                }
+            }
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
+                viewModel.importAccounts(text) { added ->
+                    importMessage = "Impor selesai: $added akun ditambahkan."
+                }
+            }.onFailure { importMessage = "Impor gagal: file tidak bisa dibaca." }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -66,6 +103,34 @@ fun DashboardScreen(
                     }
                     IconButton(onClick = onOpenGroupChat) {
                         Icon(Icons.Filled.Groups, contentDescription = "Group Chat")
+                    }
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Menu lainnya")
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Tema & Tampilan") },
+                                onClick = { showOverflowMenu = false; showThemeSettings = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ekspor Konfigurasi (JSON)") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    exportLauncher.launch("muse-nexus-accounts.json")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Impor Konfigurasi") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    importLauncher.launch(arrayOf("application/json", "text/plain"))
+                                }
+                            )
+                        }
                     }
                 }
             )
@@ -99,7 +164,8 @@ fun DashboardScreen(
                             onOpenAccount(account)
                         },
                         onDelete = { accountToDelete = account },
-                        onRename = { accountToRename = account }
+                        onRename = { accountToRename = account },
+                        onLogout = { accountToLogout = account }
                     )
                 }
             }
@@ -131,6 +197,70 @@ fun DashboardScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showLockSettings = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    if (showThemeSettings) {
+        AlertDialog(
+            onDismissRequest = { showThemeSettings = false },
+            title = { Text("Tema & Tampilan") },
+            text = {
+                Column {
+                    listOf(0 to "Ikuti sistem", 1 to "Terang", 2 to "Gelap").forEach { (mode, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = themeMode == mode,
+                                onClick = { settingsViewModel.setThemeMode(mode) }
+                            )
+                            Text(label)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Warna dinamis (Material You)", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = dynamicColor,
+                            onCheckedChange = { settingsViewModel.setDynamicColor(it) }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeSettings = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    importMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { importMessage = null },
+            title = { Text("Impor Konfigurasi") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { importMessage = null }) { Text("OK") }
+            }
+        )
+    }
+
+    accountToLogout?.let { account ->
+        AlertDialog(
+            onDismissRequest = { accountToLogout = null },
+            title = { Text("Logout dari akun ini?") },
+            text = {
+                Text(
+                    "Sesi \"${account.displayName}\" akan dihapus dari perangkat " +
+                        "(cookie & penyimpanan profil dibersihkan). Akunnya tetap ada; " +
+                        "kamu perlu login lagi saat membukanya."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.logoutAccount(account)
+                    accountToLogout = null
+                }) { Text("Logout") }
+            },
+            dismissButton = {
+                TextButton(onClick = { accountToLogout = null }) { Text("Batal") }
             }
         )
     }
@@ -169,7 +299,8 @@ private fun AccountCard(
     account: AccountEntity,
     onClick: () -> Unit,
     onDelete: () -> Unit,
-    onRename: () -> Unit
+    onRename: () -> Unit,
+    onLogout: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
@@ -186,8 +317,19 @@ private fun AccountCard(
                     text = if (account.isLoggedIn) "● Online" else "○ Offline",
                     style = MaterialTheme.typography.bodySmall
                 )
+                account.quotaInfo?.let { quota ->
+                    Text(
+                        text = "Kuota: $quota",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
             TextButton(onClick = onClick) { Text("Switch") }
+            if (account.isLoggedIn) {
+                IconButton(onClick = onLogout) {
+                    Icon(Icons.Filled.Logout, contentDescription = "Logout akun")
+                }
+            }
             IconButton(onClick = onRename) {
                 Icon(Icons.Filled.Edit, contentDescription = "Ganti nama akun")
             }
