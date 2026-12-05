@@ -19,7 +19,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -35,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.zephyrgraphic.musenexus.data.local.AccountEntity
+import com.zephyrgraphic.musenexus.data.webview.EmailDetector
 import com.zephyrgraphic.musenexus.data.webview.ProfileManager
 
 /**
@@ -48,10 +57,15 @@ import com.zephyrgraphic.musenexus.data.webview.ProfileManager
 @Composable
 fun WebViewScreen(
     account: AccountEntity,
+    accounts: List<AccountEntity> = listOf(account),
     onBack: () -> Unit,
     onPageFinished: (AccountEntity) -> Unit,
-    onUrlChanged: (String, String?) -> Unit
+    onUrlChanged: (String, String?) -> Unit,
+    onSwitchAccount: (AccountEntity) -> Unit = {},
+    onEmailDetected: (AccountEntity, String?) -> Unit = { _, _ -> }
 ) {
+    var showSwitcher by remember { mutableStateOf(false) }
+    val multiProfileSupported = remember { ProfileManager.isMultiProfileSupported() }
     var progress by remember { mutableFloatStateOf(0f) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -63,6 +77,11 @@ fun WebViewScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showSwitcher = true }) {
+                        Icon(Icons.Filled.SwapHoriz, contentDescription = "Ganti akun cepat")
                     }
                 }
             )
@@ -95,6 +114,11 @@ fun WebViewScreen(
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 onUrlChanged(account.id, url)
                                 onPageFinished(account)
+                                if (account.email == null) {
+                                    view?.evaluateJavascript(EmailDetector.SCRIPT) { raw ->
+                                        onEmailDetected(account, EmailDetector.parseResult(raw))
+                                    }
+                                }
                             }
 
                             override fun onReceivedError(
@@ -124,6 +148,14 @@ fun WebViewScreen(
                 )
             }
 
+            if (!multiProfileSupported) {
+                Text(
+                    "Peringatan: perangkat ini tidak mendukung MULTI_PROFILE, sesi antar akun TIDAK terisolasi.",
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                )
+            }
+
             loadError?.let { message ->
                 Column(
                     modifier = Modifier.align(Alignment.Center).padding(32.dp),
@@ -131,6 +163,34 @@ fun WebViewScreen(
                 ) {
                     Text(message)
                     Button(onClick = { webViewRef?.reload() }) { Text("Retry") }
+                }
+            }
+        }
+    }
+
+    if (showSwitcher) {
+        ModalBottomSheet(
+            onDismissRequest = { showSwitcher = false },
+            sheetState = rememberModalBottomSheetState()
+        ) {
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(accounts, key = { it.id }) { other ->
+                    ListItem(
+                        headlineContent = { Text(other.displayName) },
+                        supportingContent = {
+                            Text(
+                                when {
+                                    other.id == account.id -> "Sedang aktif"
+                                    other.isLoggedIn -> "● Online"
+                                    else -> "○ Offline"
+                                }
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            showSwitcher = false
+                            if (other.id != account.id) onSwitchAccount(other)
+                        }
+                    )
                 }
             }
         }
