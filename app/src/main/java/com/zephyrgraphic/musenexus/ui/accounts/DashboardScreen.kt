@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -47,6 +48,7 @@ fun DashboardScreen(
     val state by viewModel.uiState.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     var accountToDelete by remember { mutableStateOf<AccountEntity?>(null) }
+    var accountToRename by remember { mutableStateOf<AccountEntity?>(null) }
 
     Scaffold(
         topBar = {
@@ -87,7 +89,8 @@ fun DashboardScreen(
                             viewModel.switchAccount(account.id)
                             onOpenAccount(account)
                         },
-                        onDelete = { accountToDelete = account }
+                        onDelete = { accountToDelete = account },
+                        onRename = { accountToRename = account }
                     )
                 }
             }
@@ -100,6 +103,17 @@ fun DashboardScreen(
             onConfirm = { name ->
                 viewModel.addAccount(name)
                 showAddDialog = false
+            }
+        )
+    }
+
+    accountToRename?.let { account ->
+        RenameAccountDialog(
+            account = account,
+            onDismiss = { accountToRename = null },
+            onConfirm = { newName ->
+                viewModel.renameAccount(account, newName)
+                accountToRename = null
             }
         )
     }
@@ -126,7 +140,8 @@ fun DashboardScreen(
 private fun AccountCard(
     account: AccountEntity,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRename: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(
@@ -145,6 +160,9 @@ private fun AccountCard(
                 )
             }
             TextButton(onClick = onClick) { Text("Switch") }
+            IconButton(onClick = onRename) {
+                Icon(Icons.Filled.Edit, contentDescription = "Ganti nama akun")
+            }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.Delete, contentDescription = "Hapus akun")
             }
@@ -171,6 +189,33 @@ fun AddAccountDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
                 onClick = { onConfirm(name) },
                 enabled = name.isNotBlank()
             ) { Text("Tambah") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        }
+    )
+}
+
+@Composable
+fun RenameAccountDialog(
+    account: AccountEntity,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var name by remember { mutableStateOf(account.displayName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ganti Nama Akun") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Nama akun") },
+                singleLine = true
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text("Simpan") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Batal") }
