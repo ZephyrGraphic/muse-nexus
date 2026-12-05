@@ -40,6 +40,15 @@ object ProfileManager {
         return SessionCookieChecker.containsSessionMarker(cookies)
     }
 
+    /** Raw Cookie header for [url] from this profile's own cookie store (used for downloads). */
+    fun cookiesFor(profileId: String, url: String): String? {
+        return if (isMultiProfileSupported()) {
+            ProfileStore.getInstance().getProfile(profileId)?.cookieManager?.getCookie(url)
+        } else {
+            CookieManager.getInstance().getCookie(url)
+        }
+    }
+
     /**
      * Delete a profile's browsing data. Throws IllegalStateException when a
      * live WebView still uses the profile (PRD 5.1 business rule) - callers
