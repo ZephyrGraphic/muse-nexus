@@ -1,0 +1,32 @@
+package com.zephyrgraphic.musenexus.data.local
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM accounts ORDER BY lastUsedTimestamp DESC")
+    fun getAllAccounts(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun getAccountById(id: String): AccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAccount(account: AccountEntity)
+
+    @Query("UPDATE accounts SET isLoggedIn = :isLoggedIn WHERE id = :id")
+    suspend fun updateLoginStatus(id: String, isLoggedIn: Boolean)
+
+    @Query("UPDATE accounts SET lastUsedTimestamp = :timestamp WHERE id = :id")
+    suspend fun updateLastUsed(id: String, timestamp: Long)
+
+    @Query("UPDATE accounts SET lastUrl = :url WHERE id = :id")
+    suspend fun updateLastUrl(id: String, url: String?)
+
+    @Delete
+    suspend fun deleteAccount(account: AccountEntity)
+}
