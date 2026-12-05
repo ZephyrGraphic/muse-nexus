@@ -14,29 +14,27 @@ enum class InjectionResult { SENT, FILLED_NO_BUTTON, NOT_FOUND, ERROR, UNKNOWN }
 object PromptInjector {
 
     /** JSON string escaping, hand-rolled so this object stays pure Kotlin
-     *  (org.json on Android is a stub in local unit tests). */
-    /** JSON string escaping, hand-rolled so this object stays pure Kotlin
-     *  (org.json on Android is a stub in local unit tests). Control chars are
-     *  matched by code point to keep this source free of raw control bytes. */
+     *  (org.json on Android is a stub in local unit tests). All special chars
+     *  are matched and emitted by code point - no fragile escape literals. */
     fun quoteJson(value: String): String {
         val sb = StringBuilder(value.length + 2)
-        sb.append('"')
+        sb.append(34.toChar())
         for (c in value) {
-            when {
-                c == '"' -> sb.append("\\"")
-                c == '\' -> sb.append("\\")
-                c.code == 10 -> sb.append("\n")
-                c.code == 13 -> sb.append("\r")
-                c.code == 9 -> sb.append("\t")
-                c.code == 8 -> sb.append("\b")
-                c.code == 12 -> sb.append("\f")
-                c.code < 0x20 -> sb.append("\u%04x".format(c.code))
-                else -> sb.append(c)
+            when (c.code) {
+                34 -> { sb.append(92.toChar()); sb.append(34.toChar()) }
+                92 -> { sb.append(92.toChar()); sb.append(92.toChar()) }
+                10 -> { sb.append(92.toChar()); sb.append('n') }
+                13 -> { sb.append(92.toChar()); sb.append('r') }
+                9 -> { sb.append(92.toChar()); sb.append('t') }
+                8 -> { sb.append(92.toChar()); sb.append('b') }
+                12 -> { sb.append(92.toChar()); sb.append('f') }
+                else -> if (c.code < 0x20) sb.append("\u%04x".format(c.code)) else sb.append(c)
             }
         }
-        sb.append('"')
+        sb.append(34.toChar())
         return sb.toString()
     }
+
 
     fun buildScript(prompt: String): String {
         val quoted = quoteJson(prompt)
