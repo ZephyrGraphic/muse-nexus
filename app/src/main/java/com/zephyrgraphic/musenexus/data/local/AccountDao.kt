@@ -39,6 +39,9 @@ interface AccountDao {
     @Query("UPDATE accounts SET proxyHost = :host, proxyPort = :port WHERE id = :id")
     suspend fun updateProxy(id: String, host: String?, port: Int?)
 
+    @Query("UPDATE accounts SET notifyEnabled = :enabled WHERE id = :id")
+    suspend fun updateNotifyEnabled(id: String, enabled: Boolean)
+
     @Query("SELECT * FROM accounts ORDER BY lastUsedTimestamp DESC")
     suspend fun getAllAccountsOnce(): List<AccountEntity>
 
