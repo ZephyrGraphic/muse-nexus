@@ -27,5 +27,7 @@ data class AccountEntity(
     val quotaSyncedAt: Long = 0L,
     /** Optional per-account proxy (F-11), applied via ProxyController while this account is open. */
     val proxyHost: String? = null,
-    val proxyPort: Int? = null
+    val proxyPort: Int? = null,
+    /** Per-agent notification switch (F-12 refinement, Haikal 2026-12-06). */
+    val notifyEnabled: Boolean = true
 )
