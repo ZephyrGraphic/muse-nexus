@@ -85,4 +85,44 @@ class AccountViewModel @Inject constructor(
     fun deleteAccount(account: AccountEntity) {
         viewModelScope.launch { repository.deleteAccount(account) }
     }
+
+    fun logoutAccount(account: AccountEntity) {
+        viewModelScope.launch { repository.logoutAccount(account) }
+    }
+
+    fun onQuotaDetected(account: AccountEntity, quota: String?) {
+        if (quota.isNullOrBlank() || quota == account.quotaInfo) return
+        viewModelScope.launch {
+            repository.updateQuota(account.id, quota, System.currentTimeMillis())
+        }
+    }
+
+    fun exportJson(): String =
+        com.zephyrgraphic.musenexus.data.export.AccountConfigExporter.toJson(_uiState.value.accounts)
+
+    /** Import accounts from an F-09 export; returns how many were added. */
+    fun importAccounts(json: String, onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val parsed = com.zephyrgraphic.musenexus.data.export.AccountConfigExporter.parseJson(json)
+            val existing = _uiState.value.accounts
+            var added = 0
+            for (item in parsed) {
+                val duplicate = existing.any {
+                    it.displayName.equals(item.displayName, ignoreCase = true) &&
+                        (it.email ?: "") == (item.email ?: "")
+                }
+                if (!duplicate) {
+                    repository.insertAccount(
+                        AccountEntity(
+                            displayName = item.displayName,
+                            email = item.email,
+                            profileId = "muse_${UUID.randomUUID()}"
+                        )
+                    )
+                    added++
+                }
+            }
+            onDone(added)
+        }
+    }
 }
