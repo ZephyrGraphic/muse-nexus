@@ -73,11 +73,16 @@ fun BroadcastScreen(
                     modifier = Modifier.padding(16.dp)
                 ) { Text("Selesai") }
             } else {
-                Text(
-                    "Akun ${index + 1}/${items.size}: ${current.account.displayName} — ${current.status}",
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        "Akun ${index + 1}/${items.size}: ${current.account.displayName} — ${current.status}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { (index + 1).toFloat() / items.size.coerceAtLeast(1) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                }
                 // Anti-bot jitter (Advanced PRD risk table): a human-like
                 // random pause before each account's page load.
                 var ready by remember(current.account.id) { mutableStateOf(false) }
