@@ -1,7 +1,5 @@
 package com.zephyrgraphic.musenexus.ui.groupchat
 
-import org.json.JSONObject
-
 enum class InjectionResult { SENT, FILLED_NO_BUTTON, NOT_FOUND, ERROR, UNKNOWN }
 
 /**
@@ -15,8 +13,31 @@ enum class InjectionResult { SENT, FILLED_NO_BUTTON, NOT_FOUND, ERROR, UNKNOWN }
  */
 object PromptInjector {
 
+    /** JSON string escaping, hand-rolled so this object stays pure Kotlin
+     *  (org.json on Android is a stub in local unit tests). */
+    fun quoteJson(value: String): String {
+        val sb = StringBuilder(value.length + 2)
+        sb.append('"')
+        for (c in value) {
+            when (c) {
+                '"' -> sb.append("\"")
+                '\\' -> sb.append("\\")
+                '
+' -> sb.append("\n")
+                '
+' -> sb.append("\r")
+                '	' -> sb.append("\t")
+                '' -> sb.append("\b")
+                '' -> sb.append("\f")
+                else -> if (c < ' ') sb.append("\u%04x".format(c.code)) else sb.append(c)
+            }
+        }
+        sb.append('"')
+        return sb.toString()
+    }
+
     fun buildScript(prompt: String): String {
-        val quoted = JSONObject.quote(prompt)
+        val quoted = quoteJson(prompt)
         return """
         (function(){try{
           var el=document.querySelector('textarea')||document.querySelector('[contenteditable="true"]');
