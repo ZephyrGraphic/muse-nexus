@@ -31,8 +31,14 @@ object AppModule {
         }
     }
 
+    private val migration3To4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE accounts ADD COLUMN notifyEnabled INTEGER NOT NULL DEFAULT 1")
+        }
+    }
+
     /** All migrations, shared with the home-screen widget's direct DB access. */
-    val ALL_MIGRATIONS = arrayOf(migration1To2, migration2To3)
+    val ALL_MIGRATIONS = arrayOf(migration1To2, migration2To3, migration3To4)
 
     @Provides
     @Singleton
