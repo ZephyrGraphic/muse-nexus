@@ -66,15 +66,19 @@ class AccountViewModel @Inject constructor(
         viewModelScope.launch {
             val nowLoggedIn = repository.checkLoginStatus(account)
             if (account.isLoggedIn && !nowLoggedIn) {
-                // Session expired while the account was open (F-12).
+                // Session expired while the account was open (F-12, per-agent slot).
                 com.zephyrgraphic.musenexus.data.notify.NotificationHelper
-                    .notifySessionExpired(appContext, account.displayName)
+                    .notifySessionExpired(appContext, account)
             }
         }
     }
 
     fun setProxy(account: AccountEntity, host: String?, port: Int?) {
         viewModelScope.launch { repository.setProxy(account.id, host, port) }
+    }
+
+    fun setNotifyEnabled(account: AccountEntity, enabled: Boolean) {
+        viewModelScope.launch { repository.setNotifyEnabled(account.id, enabled) }
     }
 
     fun onWebViewUrlChanged(accountId: String, url: String?) {
