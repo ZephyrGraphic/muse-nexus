@@ -335,7 +335,8 @@ fun DashboardScreen(
             onClear = {
                 viewModel.setProxy(account, null, null)
                 accountToProxy = null
-            }
+            },
+            onNotifyChange = { enabled -> viewModel.setNotifyEnabled(account, enabled) }
         )
     }
 
@@ -504,16 +505,25 @@ fun ProxyDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
     onSave: (String, Int) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onNotifyChange: (Boolean) -> Unit
 ) {
     var host by remember(account.id) { mutableStateOf(account.proxyHost ?: "") }
     var port by remember(account.id) { mutableStateOf(account.proxyPort?.toString() ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
+    var notify by remember(account.id) { mutableStateOf(account.notifyEnabled) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Proxy — ${account.displayName}") },
+        title = { Text("Pengaturan Akun — ${account.displayName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notifikasi untuk agen ini", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = notify,
+                        onCheckedChange = { notify = it; onNotifyChange(it) }
+                    )
+                }
                 Text(
                     "Proxy diterapkan saat akun ini dibuka (ProxyController Android " +
                         "bersifat global per aplikasi, jadi proxy akun yang sedang aktif yang berlaku)."
