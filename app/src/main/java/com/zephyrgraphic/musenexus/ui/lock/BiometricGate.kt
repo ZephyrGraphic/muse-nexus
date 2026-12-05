@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,8 +104,24 @@ fun BiometricGate(
 
     Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("🔒 Muse Nexus terkunci")
-            error?.let { Text(it) }
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Filled.Lock,
+                contentDescription = null,
+                modifier = Modifier.padding(bottom = 16.dp).size(64.dp),
+                tint = androidx.compose.material3.MaterialTheme.colorScheme.primary
+            )
+            Text(
+                "Muse Nexus terkunci",
+                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall
+            )
+            Text(
+                "Verifikasi biometrik atau PIN perangkat untuk melanjutkan.",
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+            )
+            error?.let {
+                Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+            }
             Button(onClick = { authenticate() }) { Text("Buka Kunci") }
         }
     }
