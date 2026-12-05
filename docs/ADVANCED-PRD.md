@@ -11,7 +11,7 @@
 | **Arsitektur** | Modularized Clean Architecture + MVVM + UDF (Unidirectional Data Flow) |
 | **Sumber** | Diserahkan Haikal 2026-12-06 (lanjutan PRD v1.0 di `docs/PRD.md`) |
 
-> **Catatan versi (Refa):** Dokumen ini menggantikan PRD v1.0 pada titik yang berbeda, antara lain: minSdk naik 24 → **26**, arsitektur menjadi modular (lihat §2), dan penambahan Firebase Crashlytics (§7). Satu konflik terbuka: v1.0 §6 menyatakan *tidak ada telemetri/analytics*, sedangkan v2.0 §7 menambahkan Crashlytics + Analytics opsional — keputusan final Haikal diperlukan sebelum Sprint 4 (hardening/rilis); belum menghalangi Sprint 1–3.
+> **Catatan versi (Refa):** Dokumen ini menggantikan PRD v1.0 pada titik yang berbeda, antara lain: minSdk naik 24 → **26**, arsitektur menjadi modular (lihat §2), dan penambahan Firebase Crashlytics (§7). Konflik telemetri **SUDAH DIPUTUSKAN (Haikal, 2026-12-06): PRD v1.0 §6 yang berlaku — TANPA telemetri.** Firebase Crashlytics dan Analytics TIDAK dipasang; rilis v1.0.0 terbit tanpa SDK Firebase apa pun. Crashlytics boleh dipertimbangkan lagi hanya bila aplikasi disebar publik, dan hanya dengan opt-in pengguna.
 
 ---
 
