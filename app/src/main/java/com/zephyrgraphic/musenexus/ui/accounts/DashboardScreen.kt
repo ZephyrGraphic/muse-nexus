@@ -1,7 +1,10 @@
 package com.zephyrgraphic.musenexus.ui.accounts
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +21,8 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,8 +31,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -136,27 +143,76 @@ fun DashboardScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Tambah Akun")
-            }
+            ExtendedFloatingActionButton(
+                onClick = { showAddDialog = true },
+                icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+                text = { Text("Tambah Akun") }
+            )
         }
     ) { padding ->
         if (state.accounts.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(32.dp),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
+                Box(
+                    modifier = Modifier.size(88.dp).background(
+                        MaterialTheme.colorScheme.primaryContainer, CircleShape
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Groups,
+                        contentDescription = null,
+                        modifier = Modifier.size(44.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
                 Text(
-                    "Belum ada akun.\nTekan + untuk menambah akun Muse.ai pertama.",
-                    style = MaterialTheme.typography.bodyLarge
+                    "Belum ada akun",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.padding(top = 16.dp)
                 )
+                Text(
+                    "Tambah akun Muse.ai pertamamu — setiap akun punya sesi yang terisolasi penuh.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                )
+                Button(onClick = { showAddDialog = true }) { Text("Tambah Akun") }
             }
         } else {
+            var searchQuery by remember { mutableStateOf("") }
+            val filtered = state.accounts.filter { account ->
+                searchQuery.isBlank() ||
+                    account.displayName.contains(searchQuery, ignoreCase = true) ||
+                    (account.email?.contains(searchQuery, ignoreCase = true) == true)
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(state.accounts, key = { it.id }) { account ->
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "${state.accounts.size} akun • ${state.accounts.count { it.isLoggedIn }} online",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text("Cari akun") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                if (filtered.isEmpty()) {
+                    item { Text("Tidak ada akun yang cocok dengan \"$searchQuery\".") }
+                }
+                items(filtered, key = { it.id }) { account ->
                     AccountCard(
                         account = account,
                         onClick = {
@@ -307,7 +363,29 @@ private fun AccountCard(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Box(
+                    modifier = Modifier.size(48.dp).background(
+                        com.zephyrgraphic.musenexus.ui.theme.accountColorFor(account.displayName),
+                        CircleShape
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        account.displayName.trim().firstOrNull()?.uppercase() ?: "?",
+                        color = androidx.compose.ui.graphics.Color.White,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+                Box(
+                    modifier = Modifier.size(14.dp).background(
+                        if (account.isLoggedIn) androidx.compose.ui.graphics.Color(0xFF2E7D32)
+                        else MaterialTheme.colorScheme.outline,
+                        CircleShape
+                    )
+                )
+            }
+            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(account.displayName, style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = account.email ?: if (account.isLoggedIn) "Logged in" else "Belum login",
