@@ -15,21 +15,23 @@ object PromptInjector {
 
     /** JSON string escaping, hand-rolled so this object stays pure Kotlin
      *  (org.json on Android is a stub in local unit tests). */
+    /** JSON string escaping, hand-rolled so this object stays pure Kotlin
+     *  (org.json on Android is a stub in local unit tests). Control chars are
+     *  matched by code point to keep this source free of raw control bytes. */
     fun quoteJson(value: String): String {
         val sb = StringBuilder(value.length + 2)
         sb.append('"')
         for (c in value) {
-            when (c) {
-                '"' -> sb.append("\"")
-                '\\' -> sb.append("\\")
-                '
-' -> sb.append("\n")
-                '
-' -> sb.append("\r")
-                '	' -> sb.append("\t")
-                '' -> sb.append("\b")
-                '' -> sb.append("\f")
-                else -> if (c < ' ') sb.append("\u%04x".format(c.code)) else sb.append(c)
+            when {
+                c == '"' -> sb.append("\\"")
+                c == '\' -> sb.append("\\")
+                c.code == 10 -> sb.append("\n")
+                c.code == 13 -> sb.append("\r")
+                c.code == 9 -> sb.append("\t")
+                c.code == 8 -> sb.append("\b")
+                c.code == 12 -> sb.append("\f")
+                c.code < 0x20 -> sb.append("\u%04x".format(c.code))
+                else -> sb.append(c)
             }
         }
         sb.append('"')
