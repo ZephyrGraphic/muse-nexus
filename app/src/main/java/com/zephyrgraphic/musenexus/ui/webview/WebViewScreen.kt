@@ -66,6 +66,13 @@ fun WebViewScreen(
     onQuotaDetected: (AccountEntity, String?) -> Unit = { _, _ -> }
 ) {
     var showSwitcher by remember { mutableStateOf(false) }
+    // F-11: the account's proxy override must be in place before the WebView loads.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var proxyReady by remember(account.id) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(account.id) {
+        com.zephyrgraphic.musenexus.data.webview.ProxyApplier.applyFor(context, account)
+        proxyReady = true
+    }
     val multiProfileSupported = remember { ProfileManager.isMultiProfileSupported() }
     var progress by remember { mutableFloatStateOf(0f) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -89,7 +96,12 @@ fun WebViewScreen(
         }
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            AndroidView(
+            if (!proxyReady) {
+                Text(
+                    "Menyiapkan koneksi akun…",
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            } else AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
                     WebView(context).apply {
