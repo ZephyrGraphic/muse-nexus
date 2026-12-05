@@ -31,6 +31,10 @@ class AccountRepository @Inject constructor(
         return loggedIn
     }
 
+    suspend fun updateEmail(id: String, email: String?) = dao.updateEmail(id, email)
+
+    suspend fun renameAccount(id: String, name: String) = dao.updateDisplayName(id, name)
+
     /** Deletes the account row, then its WebView profile data (best effort). */
     suspend fun deleteAccount(account: AccountEntity) {
         dao.deleteAccount(account)
