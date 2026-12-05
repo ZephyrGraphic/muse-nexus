@@ -8,6 +8,11 @@ import org.junit.Test
 
 class PromptInjectorTest {
     @Test
+    fun quoteJsonEscapes() {
+        assertEquals("\"a\\\"b\\nc\"", PromptInjector.quoteJson("a\"b\nc"))
+    }
+
+    @Test
     fun parsesResults() {
         assertEquals(InjectionResult.SENT, PromptInjector.parseResult("\"SENT\""))
         assertEquals(InjectionResult.FILLED_NO_BUTTON, PromptInjector.parseResult("\"FILLED_NO_BUTTON\""))
@@ -19,7 +24,7 @@ class PromptInjectorTest {
     @Test
     fun scriptEscapesPromptSafely() {
         val script = PromptInjector.buildScript("halo \"dunia\"\nbaris kedua")
-        assertTrue(script.contains("\\u0022") || script.contains("\\\""))
+        assertTrue(script.contains("\\\""))
         assertTrue(script.contains("contenteditable"))
     }
 }
