@@ -71,6 +71,17 @@ class AccountViewModel @Inject constructor(
         viewModelScope.launch { repository.updateLastUrl(accountId, url) }
     }
 
+    fun renameAccount(account: AccountEntity, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty() || trimmed == account.displayName) return
+        viewModelScope.launch { repository.renameAccount(account.id, trimmed) }
+    }
+
+    fun onEmailDetected(account: AccountEntity, email: String?) {
+        if (email.isNullOrBlank() || email == account.email) return
+        viewModelScope.launch { repository.updateEmail(account.id, email) }
+    }
+
     fun deleteAccount(account: AccountEntity) {
         viewModelScope.launch { repository.deleteAccount(account) }
     }
