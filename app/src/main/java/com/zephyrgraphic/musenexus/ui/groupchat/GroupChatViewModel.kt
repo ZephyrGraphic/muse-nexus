@@ -47,6 +47,11 @@ class GroupChatViewModel @Inject constructor() : ViewModel() {
 
     fun setPrompt(prompt: String) = _uiState.update { it.copy(prompt = prompt) }
 
+    fun selectAll(accounts: List<AccountEntity>) =
+        _uiState.update { it.copy(selectedIds = accounts.map { a -> a.id }.toSet()) }
+
+    fun clearSelection() = _uiState.update { it.copy(selectedIds = emptySet()) }
+
     fun startBroadcast(accounts: List<AccountEntity>) {
         val chosen = accounts.filter { it.id in _uiState.value.selectedIds }
         _uiState.update {
