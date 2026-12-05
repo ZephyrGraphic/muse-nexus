@@ -33,7 +33,16 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MuseNexusTheme {
+            val settingsViewModel: com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel = hiltViewModel()
+            val themeMode by settingsViewModel.themeMode.collectAsState()
+            val dynamicColor by settingsViewModel.dynamicColor.collectAsState()
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val darkTheme = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> systemDark
+            }
+            MuseNexusTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
                 BiometricGate {
                     val navController = rememberNavController()
                     val accountViewModel: AccountViewModel = hiltViewModel()
@@ -68,6 +77,9 @@ class MainActivity : FragmentActivity() {
                                     },
                                     onEmailDetected = { acc, email ->
                                         accountViewModel.onEmailDetected(acc, email)
+                                    },
+                                    onQuotaDetected = { acc, quota ->
+                                        accountViewModel.onQuotaDetected(acc, quota)
                                     },
                                     onPageFinished = { accountViewModel.onWebViewPageFinished(it) },
                                     onUrlChanged = { id, url -> accountViewModel.onWebViewUrlChanged(id, url) }
