@@ -24,5 +24,8 @@ data class AccountEntity(
     val lastUrl: String? = null,
     /** Last quota/usage text scraped from the Muse.ai page (F-08), if detected. */
     val quotaInfo: String? = null,
-    val quotaSyncedAt: Long = 0L
+    val quotaSyncedAt: Long = 0L,
+    /** Optional per-account proxy (F-11), applied via ProxyController while this account is open. */
+    val proxyHost: String? = null,
+    val proxyPort: Int? = null
 )
