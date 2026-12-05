@@ -20,12 +20,6 @@ object ProfileManager {
 
     const val MUSE_URL = "https://muse.ai"
 
-    // Heuristic session-cookie markers. The exact Muse.ai session cookie
-    // name is NOT yet verified against a live login; login detection also
-    // treats any non-empty cookie set for muse.ai after a page finish as a
-    // weak signal only when one of these markers is present.
-    private val SESSION_MARKERS = listOf("session", "__Secure-", "auth")
-
     fun isMultiProfileSupported(): Boolean =
         WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
@@ -43,8 +37,7 @@ object ProfileManager {
         } else {
             CookieManager.getInstance().getCookie(MUSE_URL)
         }
-        if (cookies.isNullOrBlank()) return false
-        return SESSION_MARKERS.any { marker -> cookies.contains(marker, ignoreCase = true) }
+        return SessionCookieChecker.containsSessionMarker(cookies)
     }
 
     /**
