@@ -24,11 +24,21 @@ object AppModule {
         }
     }
 
+    private val migration2To3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE accounts ADD COLUMN proxyHost TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN proxyPort INTEGER")
+        }
+    }
+
+    /** All migrations, shared with the home-screen widget's direct DB access. */
+    val ALL_MIGRATIONS = arrayOf(migration1To2, migration2To3)
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "muse_nexus.db")
-            .addMigrations(migration1To2)
+            .addMigrations(*ALL_MIGRATIONS)
             .build()
 
     @Provides
