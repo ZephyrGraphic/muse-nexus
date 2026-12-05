@@ -37,6 +37,29 @@ fun BiometricGate(
     val enabled by settingsViewModel.biometricLockEnabled.collectAsState()
     var unlocked by remember { mutableStateOf(false) }
 
+    // Re-lock after the app spent >60s in the background (Sprint 5 gap fix:
+    // previously the gate only applied at cold start).
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var backgroundedAt by remember { mutableStateOf(0L) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, enabled) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP ->
+                    backgroundedAt = System.currentTimeMillis()
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    if (enabled && backgroundedAt > 0 &&
+                        System.currentTimeMillis() - backgroundedAt > 60_000
+                    ) {
+                        unlocked = false
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     if (!enabled || unlocked) {
         content()
         return
