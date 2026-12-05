@@ -12,4 +12,10 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
     val biometricLockEnabled: StateFlow<Boolean> = settings.biometricLockEnabled
     fun setBiometricLockEnabled(enabled: Boolean) = settings.setBiometricLockEnabled(enabled)
+
+    val themeMode: StateFlow<Int> = settings.themeMode
+    fun setThemeMode(mode: Int) = settings.setThemeMode(mode)
+
+    val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
+    fun setDynamicColor(enabled: Boolean) = settings.setDynamicColor(enabled)
 }
