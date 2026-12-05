@@ -20,8 +20,11 @@ import com.zephyrgraphic.musenexus.MainActivity
 object NotificationHelper {
 
     const val CHANNEL_ID = "activity_alerts"
-    private const val ID_SESSION = 1001
     private const val ID_BROADCAST = 1002
+
+    /** Stable per-agent notification slot: each account's alerts coexist. */
+    fun sessionNotificationId(accountId: String): Int =
+        2000 + (accountId.hashCode() and 0x3FF)
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -61,19 +64,23 @@ object NotificationHelper {
         }
     }
 
-    fun notifySessionExpired(context: Context, accountName: String) {
+    /** Per-agent session alert: posted in the account's own slot (F-12 refinement). */
+    fun notifySessionExpired(context: Context, account: com.zephyrgraphic.musenexus.data.local.AccountEntity) {
+        if (!account.notifyEnabled) return
         post(
-            context, ID_SESSION,
-            "Sesi berakhir",
-            "Akun \"$accountName\" terdeteksi logout. Buka akunnya untuk login ulang."
+            context, sessionNotificationId(account.id),
+            "Sesi berakhir — ${account.displayName}",
+            "Akun \"${account.displayName}\" terdeteksi logout. Buka akunnya untuk login ulang."
         )
     }
 
-    fun notifyBroadcastFinished(context: Context, sent: Int, manual: Int, failed: Int) {
-        post(
-            context, ID_BROADCAST,
-            "Broadcast selesai",
-            "Terkirim: $sent • Perlu manual: $manual • Gagal: $failed"
-        )
+    /** Broadcast summary with a per-agent status line for every enabled account. */
+    fun notifyBroadcastFinished(context: Context, lines: List<String>, sent: Int, manual: Int, failed: Int) {
+        if (lines.isEmpty()) return
+        val text = buildString {
+            append("Terkirim: $sent • Perlu manual: $manual • Gagal: $failed")
+            lines.forEach { append("\n").append(it) }
+        }
+        post(context, ID_BROADCAST, "Broadcast selesai", text)
     }
 }
