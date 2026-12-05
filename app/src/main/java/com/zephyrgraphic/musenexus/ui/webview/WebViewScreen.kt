@@ -62,7 +62,8 @@ fun WebViewScreen(
     onPageFinished: (AccountEntity) -> Unit,
     onUrlChanged: (String, String?) -> Unit,
     onSwitchAccount: (AccountEntity) -> Unit = {},
-    onEmailDetected: (AccountEntity, String?) -> Unit = { _, _ -> }
+    onEmailDetected: (AccountEntity, String?) -> Unit = { _, _ -> },
+    onQuotaDetected: (AccountEntity, String?) -> Unit = { _, _ -> }
 ) {
     var showSwitcher by remember { mutableStateOf(false) }
     val multiProfileSupported = remember { ProfileManager.isMultiProfileSupported() }
@@ -118,6 +119,14 @@ fun WebViewScreen(
                                     view?.evaluateJavascript(EmailDetector.SCRIPT) { raw ->
                                         onEmailDetected(account, EmailDetector.parseResult(raw))
                                     }
+                                }
+                                view?.evaluateJavascript(
+                                    com.zephyrgraphic.musenexus.data.webview.QuotaDetector.SCRIPT
+                                ) { raw ->
+                                    onQuotaDetected(
+                                        account,
+                                        com.zephyrgraphic.musenexus.data.webview.QuotaDetector.parseResult(raw)
+                                    )
                                 }
                             }
 
