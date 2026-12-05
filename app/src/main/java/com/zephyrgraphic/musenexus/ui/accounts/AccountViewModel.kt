@@ -22,7 +22,8 @@ data class AccountUiState(
 
 @HiltViewModel
 class AccountViewModel @Inject constructor(
-    private val repository: AccountRepository
+    private val repository: AccountRepository,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccountUiState())
@@ -63,8 +64,17 @@ class AccountViewModel @Inject constructor(
 
     fun onWebViewPageFinished(account: AccountEntity) {
         viewModelScope.launch {
-            repository.checkLoginStatus(account)
+            val nowLoggedIn = repository.checkLoginStatus(account)
+            if (account.isLoggedIn && !nowLoggedIn) {
+                // Session expired while the account was open (F-12).
+                com.zephyrgraphic.musenexus.data.notify.NotificationHelper
+                    .notifySessionExpired(appContext, account.displayName)
+            }
         }
+    }
+
+    fun setProxy(account: AccountEntity, host: String?, port: Int?) {
+        viewModelScope.launch { repository.setProxy(account.id, host, port) }
     }
 
     fun onWebViewUrlChanged(accountId: String, url: String?) {
