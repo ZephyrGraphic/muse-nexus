@@ -33,6 +33,9 @@ interface AccountDao {
     @Query("UPDATE accounts SET displayName = :name WHERE id = :id")
     suspend fun updateDisplayName(id: String, name: String)
 
+    @Query("UPDATE accounts SET quotaInfo = :quota, quotaSyncedAt = :syncedAt WHERE id = :id")
+    suspend fun updateQuota(id: String, quota: String?, syncedAt: Long)
+
     @Delete
     suspend fun deleteAccount(account: AccountEntity)
 }
