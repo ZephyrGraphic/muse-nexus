@@ -27,6 +27,12 @@ interface AccountDao {
     @Query("UPDATE accounts SET lastUrl = :url WHERE id = :id")
     suspend fun updateLastUrl(id: String, url: String?)
 
+    @Query("UPDATE accounts SET email = :email WHERE id = :id")
+    suspend fun updateEmail(id: String, email: String?)
+
+    @Query("UPDATE accounts SET displayName = :name WHERE id = :id")
+    suspend fun updateDisplayName(id: String, name: String)
+
     @Delete
     suspend fun deleteAccount(account: AccountEntity)
 }
