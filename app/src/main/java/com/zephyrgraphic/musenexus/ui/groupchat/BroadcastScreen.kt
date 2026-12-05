@@ -65,6 +65,9 @@ fun BroadcastScreen(
                         com.zephyrgraphic.musenexus.data.notify.NotificationHelper
                             .notifyBroadcastFinished(
                                 ctx,
+                                lines = items.filter { it.account.notifyEnabled }.map {
+                                    "${it.account.displayName}: ${it.status}"
+                                },
                                 sent = items.count { it.status == BroadcastStatus.SENT },
                                 manual = items.count { it.status == BroadcastStatus.NEEDS_MANUAL },
                                 failed = items.count { it.status == BroadcastStatus.FAILED }
