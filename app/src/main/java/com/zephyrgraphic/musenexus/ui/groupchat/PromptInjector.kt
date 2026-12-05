@@ -28,7 +28,7 @@ object PromptInjector {
                 9 -> { sb.append(92.toChar()); sb.append('t') }
                 8 -> { sb.append(92.toChar()); sb.append('b') }
                 12 -> { sb.append(92.toChar()); sb.append('f') }
-                else -> if (c.code < 0x20) sb.append("\u%04x".format(c.code)) else sb.append(c)
+                else -> if (c.code < 0x20) { sb.append(92.toChar()); sb.append('u'); sb.append("%04x".format(c.code)) } else sb.append(c)
             }
         }
         sb.append(34.toChar())
