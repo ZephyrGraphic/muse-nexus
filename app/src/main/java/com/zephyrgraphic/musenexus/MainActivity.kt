@@ -29,8 +29,24 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
+
+    companion object {
+        const val EXTRA_OPEN_ACCOUNT = "open_account_id"
+    }
+
+    /** Account id requested by the home-screen widget (F-13), consumed by the NavHost. */
+    private var pendingAccountId by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingAccountId = intent.getStringExtra(EXTRA_OPEN_ACCOUNT)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingAccountId = intent?.getStringExtra(EXTRA_OPEN_ACCOUNT)
+        com.zephyrgraphic.musenexus.data.notify.NotificationHelper.ensureChannel(this)
         enableEdgeToEdge()
         setContent {
             val settingsViewModel: com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel = hiltViewModel()
@@ -48,6 +64,30 @@ class MainActivity : FragmentActivity() {
                     val accountViewModel: AccountViewModel = hiltViewModel()
                     val groupChatViewModel: GroupChatViewModel = hiltViewModel()
                     val accountState by accountViewModel.uiState.collectAsState()
+                    // F-12: ask for notification permission on Android 13+.
+                    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                    ) { }
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                    // F-13: keep the widget fresh and honor widget taps.
+                    val appContext = applicationContext
+                    androidx.compose.runtime.LaunchedEffect(accountState.accounts) {
+                        com.zephyrgraphic.musenexus.widget.AccountWidgetProvider.requestUpdate(appContext)
+                    }
+                    androidx.compose.runtime.LaunchedEffect(pendingAccountId, accountState.accounts) {
+                        val target = pendingAccountId
+                        if (target != null && accountState.accounts.any { it.id == target }) {
+                            navController.navigate("webview/$target")
+                            pendingAccountId = null
+                        }
+                    }
                     NavHost(navController = navController, startDestination = "dashboard") {
                         composable("dashboard") {
                             DashboardScreen(
