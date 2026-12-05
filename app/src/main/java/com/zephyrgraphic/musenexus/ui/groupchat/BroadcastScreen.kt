@@ -78,8 +78,17 @@ fun BroadcastScreen(
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.titleMedium
                 )
+                // Anti-bot jitter (Advanced PRD risk table): a human-like
+                // random pause before each account's page load.
+                var ready by remember(current.account.id) { mutableStateOf(false) }
+                androidx.compose.runtime.LaunchedEffect(current.account.id) {
+                    kotlinx.coroutines.delay(kotlin.random.Random.nextLong(800, 2600))
+                    ready = true
+                }
                 Box(modifier = Modifier.weight(1f)) {
-                  key(current.account.id) {
+                  if (!ready) {
+                    Text("Menyiapkan akun berikutnya…", modifier = Modifier.padding(16.dp))
+                  } else key(current.account.id) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { context ->
