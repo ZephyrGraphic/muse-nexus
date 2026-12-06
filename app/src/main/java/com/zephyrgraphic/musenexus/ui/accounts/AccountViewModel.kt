@@ -111,6 +111,23 @@ class AccountViewModel @Inject constructor(
         }
     }
 
+    /** AF-06: encrypt the metadata export with a user passphrase (.muse file bytes). */
+    fun exportEncrypted(passphrase: String): ByteArray =
+        com.zephyrgraphic.musenexus.data.export.MuseFileCrypto.encrypt(exportJson(), passphrase)
+
+    /** AF-06: decrypt a .muse backup and import its accounts. */
+    fun importEncrypted(fileBytes: ByteArray, passphrase: String, onDone: (Int) -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val json = com.zephyrgraphic.musenexus.data.export.MuseFileCrypto
+                    .decrypt(fileBytes, passphrase)
+                importAccounts(json, onDone)
+            } catch (e: Exception) {
+                onError(e.message ?: "File tidak bisa dibuka")
+            }
+        }
+    }
+
     fun exportJson(): String =
         com.zephyrgraphic.musenexus.data.export.AccountConfigExporter.toJson(_uiState.value.accounts)
 
