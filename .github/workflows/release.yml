@@ -1,11 +1,14 @@
 name: Release
 
+
 on:
   push:
     tags: ['v*']
 
+
 permissions:
   contents: write
+
 
 jobs:
   release:
@@ -31,9 +34,9 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | wc -c
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | sha256sum
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > $GITHUB_WORKSPACE/release.keystore
+            V=$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')
+            case $((${#V} % 4)) in 3) V="${V}=";; 2) V="${V}==";; esac
+            printf '%s' "$V" | base64 -d > $GITHUB_WORKSPACE/release.keystore
             echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/release.keystore" >> $GITHUB_ENV
           fi
       - name: Build Release APK
