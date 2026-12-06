@@ -75,6 +75,11 @@ fun DashboardScreen(
     val biometricEnabled by settingsViewModel.biometricLockEnabled.collectAsState()
     val themeMode by settingsViewModel.themeMode.collectAsState()
     val dynamicColor by settingsViewModel.dynamicColor.collectAsState()
+    val bgCheckEnabled by settingsViewModel.bgCheckEnabled.collectAsState()
+    var showExportPassDialog by remember { mutableStateOf(false) }
+    var showImportPassDialog by remember { mutableStateOf(false) }
+    var pendingExportPass by remember { mutableStateOf("") }
+    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -98,6 +103,31 @@ fun DashboardScreen(
                 viewModel.importAccounts(text) { added ->
                     importMessage = "Impor selesai: $added akun ditambahkan."
                 }
+            }.onFailure { importMessage = "Impor gagal: file tidak bisa dibaca." }
+        }
+    }
+    // AF-06 encrypted .muse export/import launchers.
+    val exportMuseLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null && pendingExportPass.isNotEmpty()) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(viewModel.exportEncrypted(pendingExportPass))
+                }
+                importMessage = "Ekspor terenkripsi (.muse) selesai."
+            }.onFailure { importMessage = "Ekspor terenkripsi gagal: ${it.message}" }
+            pendingExportPass = ""
+        }
+    }
+    val importMuseLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                pendingImportBytes = context.contentResolver.openInputStream(uri)?.readBytes()
+                if (pendingImportBytes != null) showImportPassDialog = true
+                else importMessage = "Impor gagal: file tidak bisa dibaca."
             }.onFailure { importMessage = "Impor gagal: file tidak bisa dibaca." }
         }
     }
@@ -137,6 +167,29 @@ fun DashboardScreen(
                                 onClick = {
                                     showOverflowMenu = false
                                     importLauncher.launch(arrayOf("application/json", "text/plain"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ekspor Terenkripsi (.muse)") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showExportPassDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Impor Terenkripsi (.muse)") },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    importMuseLauncher.launch(arrayOf("*/*"))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text("Cek Sesi Berkala (6 jam): ${if (bgCheckEnabled) "Aktif" else "Nonaktif"}")
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    settingsViewModel.setBgCheckEnabled(!bgCheckEnabled)
                                 }
                             )
                         }
@@ -297,6 +350,45 @@ fun DashboardScreen(
             text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = { importMessage = null }) { Text("OK") }
+            }
+        )
+    }
+
+    if (showExportPassDialog) {
+        PassphraseDialog(
+            title = "Ekspor Terenkripsi (.muse)",
+            confirmLabel = "Lanjut Ekspor",
+            requireConfirm = true,
+            onDismiss = { showExportPassDialog = false },
+            onConfirm = { passphrase ->
+                pendingExportPass = passphrase
+                showExportPassDialog = false
+                exportMuseLauncher.launch("muse-nexus-backup.muse")
+            }
+        )
+    }
+
+    if (showImportPassDialog) {
+        PassphraseDialog(
+            title = "Impor Terenkripsi (.muse)",
+            confirmLabel = "Buka & Impor",
+            requireConfirm = false,
+            onDismiss = { showImportPassDialog = false; pendingImportBytes = null },
+            onConfirm = { passphrase ->
+                val bytes = pendingImportBytes
+                showImportPassDialog = false
+                pendingImportBytes = null
+                if (bytes != null) {
+                    viewModel.importEncrypted(
+                        bytes, passphrase,
+                        onDone = { added ->
+                            importMessage = "Impor terenkripsi selesai: $added akun ditambahkan."
+                        },
+                        onError = { error ->
+                            importMessage = "Impor terenkripsi gagal: $error"
+                        }
+                    )
+                }
             }
         )
     }
@@ -562,6 +654,60 @@ fun ProxyDialog(
                 }
                 TextButton(onClick = onDismiss) { Text("Batal") }
             }
+        }
+    )
+}
+
+@Composable
+fun PassphraseDialog(
+    title: String,
+    confirmLabel: String,
+    requireConfirm: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var passphrase by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("File hanya berisi metadata akun (nama + email) — sesi/cookie tidak pernah diekspor.")
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    label = { Text("Kata sandi (min. 6 karakter)") },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (requireConfirm) {
+                    OutlinedTextField(
+                        value = confirmation,
+                        onValueChange = { confirmation = it },
+                        label = { Text("Ulangi kata sandi") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    passphrase.length < 6 -> error = "Kata sandi minimal 6 karakter"
+                    requireConfirm && confirmation != passphrase ->
+                        error = "Pengulangan kata sandi tidak sama"
+                    else -> onConfirm(passphrase)
+                }
+            }) { Text(confirmLabel) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
         }
     )
 }
