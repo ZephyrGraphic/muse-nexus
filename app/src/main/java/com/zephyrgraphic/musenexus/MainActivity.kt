@@ -82,6 +82,12 @@ class MainActivity : FragmentActivity() {
                     androidx.compose.runtime.LaunchedEffect(accountState.accounts) {
                         com.zephyrgraphic.musenexus.widget.AccountWidgetProvider.requestUpdate(appContext)
                     }
+                    // AF-07: keep the periodic background session check in sync with its toggle.
+                    val bgCheckEnabled by settingsViewModel.bgCheckEnabled.collectAsState()
+                    androidx.compose.runtime.LaunchedEffect(bgCheckEnabled) {
+                        com.zephyrgraphic.musenexus.workers.SessionCheckScheduler
+                            .setEnabled(appContext, bgCheckEnabled)
+                    }
                     androidx.compose.runtime.LaunchedEffect(pendingAccountId, accountState.accounts) {
                         val target = pendingAccountId
                         if (target != null && accountState.accounts.any { it.id == target }) {
