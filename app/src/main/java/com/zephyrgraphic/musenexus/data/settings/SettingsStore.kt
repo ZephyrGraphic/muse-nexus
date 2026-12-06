@@ -38,9 +38,18 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         _dynamicColor.value = enabled
     }
 
+    private val _bgCheckEnabled = MutableStateFlow(prefs.getBoolean(KEY_BG_CHECK, true))
+    val bgCheckEnabled: StateFlow<Boolean> = _bgCheckEnabled.asStateFlow()
+
+    fun setBgCheckEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BG_CHECK, enabled).apply()
+        _bgCheckEnabled.value = enabled
+    }
+
     private companion object {
         const val KEY_BIOMETRIC = "biometric_lock_enabled"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_BG_CHECK = "bg_session_check_enabled"
     }
 }
