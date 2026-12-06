@@ -18,4 +18,7 @@ class SettingsViewModel @Inject constructor(
 
     val dynamicColor: StateFlow<Boolean> = settings.dynamicColor
     fun setDynamicColor(enabled: Boolean) = settings.setDynamicColor(enabled)
+
+    val bgCheckEnabled: StateFlow<Boolean> = settings.bgCheckEnabled
+    fun setBgCheckEnabled(enabled: Boolean) = settings.setBgCheckEnabled(enabled)
 }
