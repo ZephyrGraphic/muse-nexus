@@ -14,8 +14,8 @@ android {
         applicationId = "com.zephyrgraphic.musenexus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.2.1"
+        versionCode = 14
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -76,6 +76,9 @@ dependencies {
 
     // WebView multi-profile isolation (PRD F-02 / AF-01)
     implementation("androidx.webkit:webkit:1.12.0")
+
+    // Background session checks (AF-07)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Room (PRD F-06, TDD section 1)
     implementation("androidx.room:room-runtime:2.6.1")
