@@ -10,7 +10,7 @@ import java.util.UUID
 enum class RoomMode(val label: String, val shortDesc: String) {
     ROUNDTABLE("Roundtable A2A", "Akun saling sahut otomatis hingga batas ronde"),
     MENTION("@Mention", "Panggil akun spesifik lewat @NamaAkun atau @all"),
-    REVIEW("Review & Revisi", "Akun 1 buat draf → Akun 2 kritik → Akun 1 revisi"),
+    REVIEW("Review & Revisi", "Akun 1 buat draf -> Akun 2 kritik -> Akun 1 revisi"),
     BROADCAST_POOL("Broadcast / Pool", "Kirim paralel atau bagi batch ke semua anggota");
 
     companion object {

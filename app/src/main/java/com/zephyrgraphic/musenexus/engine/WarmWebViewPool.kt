@@ -52,6 +52,7 @@ interface WebViewUiCallbacks {
     fun onLoadError(message: String?) {}
     fun onPageFinished(url: String?) {}
     fun onUrlChanged(url: String?) {}
+    fun onNavigationStateChanged(canGoBack: Boolean, canGoForward: Boolean, url: String?) {}
     fun onEmailDetected(email: String) {}
     fun onQuotaDetected(quota: String) {}
     fun onPermissionRequest(request: PermissionRequest) { request.deny() }
@@ -93,6 +94,8 @@ class WarmWebViewPool @Inject constructor(
         val webView: WebView,
         var lastTouchedAt: Long = System.currentTimeMillis(),
         var isLoaded: Boolean = false,
+        var isDesktopMode: Boolean = false,
+        var defaultMobileUa: String = "",
         var currentUrl: String? = null,
         var pendingPageReady: CompletableDeferred<Boolean>? = null,
         var uiCallbacks: WebViewUiCallbacks? = null,
@@ -171,8 +174,22 @@ class WarmWebViewPool @Inject constructor(
             scope.launch {
                 val slot = slots[accountId] ?: return@launch
                 slot.currentUrl = url
-                runtimeRegistry.update(accountId) { it.copy(currentUrl = url) }
+                val cfg = calibrationStore.current
+                val loggedIn = ProfileManager.isLoggedIn(slot.profileId, cfg.baseUrl, cfg.sessionCookieMarkers)
+                runtimeRegistry.update(accountId) {
+                    val nextStatus = when {
+                        it.status == RuntimeStatus.IN_GROUP_TURN || it.status == RuntimeStatus.STREAMING -> it.status
+                        loggedIn -> RuntimeStatus.ONLINE_IDLE
+                        else -> it.status
+                    }
+                    it.copy(currentUrl = url, status = nextStatus)
+                }
                 slot.uiCallbacks?.onUrlChanged(url)
+                slot.uiCallbacks?.onNavigationStateChanged(
+                    slot.webView.canGoBack(),
+                    slot.webView.canGoForward(),
+                    url
+                )
                 slot.onThreadUrlCaptured?.invoke(url)
             }
         }
@@ -217,6 +234,62 @@ class WarmWebViewPool @Inject constructor(
 
         if (!targetUrl.isNullOrBlank() && shouldNavigate(slot.currentUrl, targetUrl)) {
             navigateSlot(slot, targetUrl)
+        } else {
+            callbacks.onNavigationStateChanged(
+                webView.canGoBack(),
+                webView.canGoForward(),
+                slot.currentUrl ?: webView.url
+            )
+        }
+    }
+
+    /** Wake up to [maxSlots] accounts cleanly into the Warm Pool. */
+    suspend fun wakeBatch(accounts: List<AccountEntity>) {
+        val targets = accounts.take(maxSlots)
+        for (acc in targets) {
+            wake(acc, acc.lastUrl)
+        }
+    }
+
+    fun canGoBack(accountId: String): Boolean = slots[accountId]?.webView?.canGoBack() == true
+
+    fun goBack(accountId: String): Boolean {
+        val slot = slots[accountId] ?: return false
+        if (slot.webView.canGoBack()) {
+            slot.webView.goBack()
+            return true
+        }
+        return false
+    }
+
+    fun goForward(accountId: String): Boolean {
+        val slot = slots[accountId] ?: return false
+        if (slot.webView.canGoForward()) {
+            slot.webView.goForward()
+            return true
+        }
+        return false
+    }
+
+    fun loadNewChat(accountId: String) {
+        scope.launch {
+            val slot = slots[accountId] ?: return@launch
+            navigateSlot(slot, calibrationStore.current.baseUrl)
+        }
+    }
+
+    fun isDesktopMode(accountId: String): Boolean = slots[accountId]?.isDesktopMode == true
+
+    fun setDesktopMode(accountId: String, enabled: Boolean) {
+        scope.launch {
+            val slot = slots[accountId] ?: return@launch
+            slot.isDesktopMode = enabled
+            slot.webView.settings.apply {
+                userAgentString = if (enabled) DESKTOP_CHROME_UA else slot.defaultMobileUa
+                useWideViewPort = enabled
+                loadWithOverviewMode = enabled
+            }
+            slot.webView.reload()
         }
     }
 
@@ -544,12 +617,14 @@ class WarmWebViewPool @Inject constructor(
         val wrapper = MutableContextWrapper(appContext)
         val webView = WebView(wrapper)
         ProfileManager.attachProfile(webView, account.profileId)
+        val sanitizedMobileUa = sanitizeMobileUserAgent(webView.settings.userAgentString)
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             loadsImagesAutomatically = true
             setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = false
+            userAgentString = sanitizedMobileUa
         }
         webView.addJavascriptInterface(MuseJsBridgeImpl(), "MuseBridge")
 
@@ -559,6 +634,7 @@ class WarmWebViewPool @Inject constructor(
             displayName = account.displayName,
             contextWrapper = wrapper,
             webView = webView,
+            defaultMobileUa = sanitizedMobileUa,
             pendingPageReady = CompletableDeferred()
         )
 
@@ -665,6 +741,11 @@ class WarmWebViewPool @Inject constructor(
                     )
                 }
                 slot.uiCallbacks?.onUrlChanged(url)
+                slot.uiCallbacks?.onNavigationStateChanged(
+                    view?.canGoBack() == true,
+                    view?.canGoForward() == true,
+                    url
+                )
                 slot.uiCallbacks?.onPageFinished(url)
                 slot.onThreadUrlCaptured?.invoke(url.orEmpty())
 
@@ -771,4 +852,18 @@ class WarmWebViewPool @Inject constructor(
                 if (cont.isActive) cont.resume(value)
             }
         }
+
+    companion object {
+        private const val DESKTOP_CHROME_UA =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        /**
+         * Removes the Android WebView `; wv)` marker so Google OAuth / Passkey
+         * login flows inside Muse.ai are not blocked with `403 disallowed_useragent`.
+         */
+        fun sanitizeMobileUserAgent(rawUa: String): String =
+            rawUa.replace("; wv)", ")")
+                .replace("Version/4.0 ", "")
+                .trim()
+    }
 }

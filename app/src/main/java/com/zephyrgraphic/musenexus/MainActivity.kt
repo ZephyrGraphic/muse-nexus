@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -47,6 +49,7 @@ import com.zephyrgraphic.musenexus.ui.accounts.DashboardScreen
 import com.zephyrgraphic.musenexus.ui.lock.BiometricGate
 import com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel
 import com.zephyrgraphic.musenexus.ui.rooms.ActiveGroupRoomScreen
+import com.zephyrgraphic.musenexus.ui.rooms.CreateGroupRoomScreen
 import com.zephyrgraphic.musenexus.ui.rooms.GroupRoomsListScreen
 import com.zephyrgraphic.musenexus.ui.rooms.GroupRoomsViewModel
 import com.zephyrgraphic.musenexus.ui.settings.SettingsAndInspectorScreen
@@ -99,6 +102,11 @@ class MainActivity : FragmentActivity() {
                 1 -> false
                 2 -> true
                 else -> systemDark
+            }
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
             }
 
             MuseNexusTheme(darkTheme = darkTheme, dynamicColor = dynamicColor) {
@@ -192,6 +200,9 @@ class MainActivity : FragmentActivity() {
                                             navigateTopTab("webview_tab")
                                         },
                                         onOpenGroupRooms = { navigateTopTab("rooms") },
+                                        onOpenActiveRoom = { roomId ->
+                                            navController.navigate("room/$roomId")
+                                        },
                                         onInspectAccount = { account ->
                                             pendingInspectAccountId = account.id
                                             navigateTopTab("settings")
@@ -201,8 +212,23 @@ class MainActivity : FragmentActivity() {
                                 composable("rooms") {
                                     GroupRoomsListScreen(
                                         viewModel = groupRoomsViewModel,
+                                        onCreateRoom = { navController.navigate("create_room") },
                                         onOpenRoom = { roomId ->
                                             navController.navigate("room/$roomId")
+                                        }
+                                    )
+                                }
+                                composable("create_room") {
+                                    CreateGroupRoomScreen(
+                                        viewModel = groupRoomsViewModel,
+                                        onQuickAddAccount = { name, role ->
+                                            accountViewModel.addAccount(name, role)
+                                        },
+                                        onBack = { navController.popBackStack() },
+                                        onRoomCreated = { roomId ->
+                                            navController.navigate("room/$roomId") {
+                                                popUpTo("create_room") { inclusive = true }
+                                            }
                                         }
                                     )
                                 }

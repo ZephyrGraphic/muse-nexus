@@ -1,8 +1,8 @@
-# Muse Nexus v2.0 — Multi-Account AI Agent Orchestrator
+# Muse Nexus v2.1 — Multi-Account AI Agent Orchestrator
 
-Aplikasi Android native (**Kotlin + Jetpack Compose + Material 3**) untuk mengelola banyak akun **Muse.ai**, memantau dashboard status aktif secara *real-time*, dan menghubungkan beberapa akun agar dapat saling berkomunikasi di ruang chat grup (A2A) — 100% lokal, tanpa server berbayar, tanpa telemetri.
+Aplikasi Android native (**Kotlin + Jetpack Compose + Material 3 — Obsidian Command-Center**) untuk mengelola banyak akun **Muse.ai**, memantau dashboard status aktif secara *real-time*, dan menghubungkan beberapa akun agar dapat saling berkomunikasi di ruang chat grup (A2A) — 100% lokal, tanpa server berbayar, tanpa telemetri.
 
-## Fitur Utama v2.0 (`v2-engine`)
+## Fitur Utama v2.1 (`v2-engine`)
 
 ### 1. Hybrid Warm-WebView Pool & Live Calibration Inspector
 - **Isolasi Sesi Penuh (`MULTI_PROFILE`):** setiap akun Muse.ai berjalan di profil WebView terpisah (`ProfileStore.getOrCreateProfile()`), menjaga cookie, `localStorage`, dan `IndexedDB` tetap terisolasi.
@@ -10,12 +10,15 @@ Aplikasi Android native (**Kotlin + Jetpack Compose + Material 3**) untuk mengel
 - **JS Network/SSE & `MutationObserver` Bridge (`MuseJsBridge`):** hook `window.fetch`, `EventSource`, History API (menangkap `threadUrl` SPA), serta `MutationObserver` untuk menangkap balasan streaming dan sinyal rate-limit secara *real-time*.
 - **Built-in Live Calibration Inspector:** pindai nama cookie, kandidat selector input/tombol/pesan, dan log endpoint `fetch`/SSE langsung dari halaman live Muse.ai di HP, lalu simpan & terapkan langsung tanpa rebuild APK.
 
-### 2. Live Command-Center Dashboard
-- Ringkasan KPI *live*: akun **Online**, akun **Aktif/Generating**, kapasitas **Warm RAM** (`X/N`), dan jumlah **Grup A2A**.
-- **1-Tap Health Sweep:** cek status sesi seluruh akun memakai marker cookie terkalibrasi + *liveness ping* ke seluruh akun yang sedang *warm*.
-- Filter status (`Semua`, `Online`, `Warm / Aktif`, `Bermasalah`), indikator runtime live (`Siap`, `Memproses`, `Mengetik` + snippet progres, `Aktif di Grup`, `Limit/Kuota`, `Sesi Berakhir`), serta tombol **Wake RAM / Hibernate** per kartu akun.
+### 2. Mission-Control Dashboard (Obsidian Dark-First)
+- **Live Active Group Banner** di puncak Dashboard saat grup A2A sedang berjalan (pantau ronde, Jeda/Lanjut, Stop, atau 1-tap masuk room).
+- Ringkasan KPI *live*: akun **Online**, akun **Aktif/Generating**, *progress bar* kapasitas **Warm RAM** (`X/N`), jumlah **Grup A2A**, serta tombol cepat **Sweep**, **Wake All / Sleep All**, dan **Grup**.
+- Filter status (`Semua`, `Online`, `Warm / Aktif`, `Bermasalah`), **titik status berdenyut (pulsing dot)** saat generating, snippet progres live, latency ping, serta seluruh form tambah/edit akun menggunakan **Modal Bottom Sheet sadar keyboard (`imePadding`)**.
 
-### 3. Persistent Group Chat Rooms (A2A) & Live WebView Peek
+### 3. Persistent Group Chat Rooms (A2A), Markdown Renderer & Live Peek
+- Form **Buat Grup A2A full-screen (`CreateGroupRoomScreen`)** dengan pemilihan anggota di bagian teratas (auto-pilih akun tersedia), tombol sticky di atas keyboard, dan tambah akun cepat langsung di tempat.
+- **Markdown & Code-Block Rendering** di bubble chat grup (heading, bold/italic, bullet/numbered list, inline code, serta kartu blok kode monospace dengan tombol **Salin 1-tap**).
+- **Direct WebView Pro:** `BackHandler` pintar, sanitasi User-Agent Google OAuth (hapus `; wv)`), toggle **Desktop / Mobile**, tombol **Chat Baru / Maju / Mundur / Reload**, serta **Account Pill Switcher 1-tap** di atas WebView.
 - Ruang grup persisten disimpan di **Room DB v5** (migrasi non-destruktif **v4 → v5** mempertahankan data akun lama).
 - **4 Mode Orkestrasi** yang dapat diganti kapan saja di dalam room:
   1. **Roundtable A2A:** akun saling sahut otomatis hingga batas `maxAutoTurns` (1–20) atau sinyal berhenti (`[SELESAI]` / `[PASS]`).

@@ -21,8 +21,8 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         _biometricLockEnabled.value = enabled
     }
 
-    // F-10 theme: 0 = follow system, 1 = light, 2 = dark
-    private val _themeMode = MutableStateFlow(prefs.getInt(KEY_THEME_MODE, 0))
+    // F-10 theme: 0 = follow system, 1 = light, 2 = dark (v2.1 default: dark Obsidian Command-Center)
+    private val _themeMode = MutableStateFlow(prefs.getInt(KEY_THEME_MODE, 2))
     val themeMode: StateFlow<Int> = _themeMode.asStateFlow()
 
     fun setThemeMode(mode: Int) {
@@ -30,7 +30,7 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         _themeMode.value = mode
     }
 
-    private val _dynamicColor = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, true))
+    private val _dynamicColor = MutableStateFlow(prefs.getBoolean(KEY_DYNAMIC_COLOR, false))
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
     fun setDynamicColor(enabled: Boolean) {

@@ -12,6 +12,8 @@ import com.zephyrgraphic.musenexus.data.webview.CalibrationStore
 import com.zephyrgraphic.musenexus.engine.AccountHealthSweeper
 import com.zephyrgraphic.musenexus.engine.AccountRuntimeRegistry
 import com.zephyrgraphic.musenexus.engine.AccountRuntimeState
+import com.zephyrgraphic.musenexus.engine.GroupOrchestrator
+import com.zephyrgraphic.musenexus.engine.OrchestratorRunState
 import com.zephyrgraphic.musenexus.engine.WarmWebViewPool
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,6 +40,7 @@ class AccountViewModel @Inject constructor(
     private val runtimeRegistry: AccountRuntimeRegistry,
     private val healthSweeper: AccountHealthSweeper,
     private val calibrationStore: CalibrationStore,
+    private val orchestrator: GroupOrchestrator,
     @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
@@ -48,6 +51,7 @@ class AccountViewModel @Inject constructor(
     val warmAccountIds: StateFlow<Set<String>> = warmPool.warmAccountIds
     val isSweeping: StateFlow<Boolean> = runtimeRegistry.isSweeping
     val keepAliveRunning: StateFlow<Boolean> = runtimeRegistry.keepAliveRunning
+    val orchestratorState: StateFlow<OrchestratorRunState> = orchestrator.state
 
     init {
         observeAccounts()
@@ -105,6 +109,18 @@ class AccountViewModel @Inject constructor(
             warmPool.hibernateAll()
         }
     }
+
+    fun wakeOnlineAccounts() {
+        viewModelScope.launch {
+            val all = _uiState.value.accounts
+            val prioritized = all.filter { it.isLoggedIn }.ifEmpty { all }
+            warmPool.wakeBatch(prioritized)
+        }
+    }
+
+    fun pauseActiveGroup() = orchestrator.pauseRun()
+    fun resumeActiveGroup() = orchestrator.resumeRun()
+    fun stopActiveGroup() = orchestrator.stopRun()
 
     fun runHealthSweep() {
         viewModelScope.launch {

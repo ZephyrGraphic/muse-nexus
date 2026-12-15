@@ -1,6 +1,7 @@
 package com.zephyrgraphic.musenexus.ui.rooms
 
 import android.widget.FrameLayout
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,7 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Pause
@@ -34,7 +39,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -49,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -57,6 +62,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,7 +75,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,7 +93,10 @@ import com.zephyrgraphic.musenexus.engine.ManualRecoveryState
 import com.zephyrgraphic.musenexus.engine.PendingApprovalState
 import com.zephyrgraphic.musenexus.engine.WarmWebViewPool
 import com.zephyrgraphic.musenexus.engine.WebViewUiCallbacks
+import com.zephyrgraphic.musenexus.ui.components.MarkdownMessageText
+import com.zephyrgraphic.musenexus.ui.theme.StatusEmerald
 import com.zephyrgraphic.musenexus.ui.theme.accountColorFor
+import kotlinx.coroutines.delay
 
 /**
  * Persistent Multi-Account Group Chat Room Screen (v2.0):
@@ -318,9 +329,13 @@ fun ActiveGroupRoomScreen(
 
             HorizontalDivider()
 
-            // 6. Quick Actions & @Mention Bar + Message Composer
+            // 6. Quick Actions & @Mention Bar + Message Composer (keyboard-aware imePadding)
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -571,17 +586,26 @@ private fun ChatMessageBubble(
 
         Surface(
             shape = RoundedCornerShape(
-                topStart = if (isUser) 14.dp else 4.dp,
-                topEnd = if (isUser) 4.dp else 14.dp,
-                bottomStart = 14.dp,
-                bottomEnd = 14.dp
+                topStart = if (isUser) 16.dp else 4.dp,
+                topEnd = if (isUser) 4.dp else 16.dp,
+                bottomStart = 16.dp,
+                bottomEnd = 16.dp
             ),
             color = containerColor,
-            modifier = Modifier.widthIn(max = 310.dp)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            modifier = Modifier.widthIn(max = 320.dp)
         ) {
+            val clipboard = LocalClipboardManager.current
+            var copiedMsg by remember(message.id) { mutableStateOf(false) }
+            LaunchedEffect(copiedMsg) {
+                if (copiedMsg) {
+                    delay(1_600L)
+                    copiedMsg = false
+                }
+            }
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -602,11 +626,25 @@ private fun ChatMessageBubble(
                     if (status == MessageStatus.SENDING || status == MessageStatus.STREAMING) {
                         CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
                     }
+                    Spacer(Modifier.weight(1f, fill = false))
+                    if (status == MessageStatus.DONE && message.content.isNotBlank()) {
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(message.content))
+                                copiedMsg = true
+                            },
+                            modifier = Modifier.size(22.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (copiedMsg) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                                contentDescription = "Salin pesan",
+                                tint = if (copiedMsg) StatusEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                MarkdownMessageText(text = message.content)
                 if (!isUser && message.senderAccountId != null &&
                     (status == MessageStatus.NEEDS_MANUAL || status == MessageStatus.STREAMING)
                 ) {
@@ -641,7 +679,7 @@ private fun ApprovalGateBanner(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                "Approval Gate • Ronde ${pending.turnNumber}/${pending.maxTurns} → ${pending.accountName}",
+                "Approval Gate • Ronde ${pending.turnNumber}/${pending.maxTurns} -> ${pending.accountName}",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -742,114 +780,125 @@ private fun RoomSettingsDialog(
     var approvalGate by remember(room.approvalGateEnabled) { mutableStateOf(room.approvalGateEnabled) }
     val memberById = remember(members) { members.associateBy { it.accountId } }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Pengaturan — ${room.name}") },
-        text = {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    Text("Mode Orkestrasi", style = MaterialTheme.typography.labelLarge)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RoomMode.entries.forEach { opt ->
-                            FilterChip(
-                                selected = room.parsedMode() == opt,
-                                onClick = { onUpdateMode(opt) },
-                                label = { Text("${opt.label} — ${opt.shortDesc}") }
-                            )
-                        }
-                    }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Pengaturan — ${room.name}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) { Text("Selesai") }
                 }
-                item {
-                    Text("Batas Ronde Otomatis: $maxTurns", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(2, 4, 6, 10, 15).forEach { count ->
-                            FilterChip(
-                                selected = maxTurns == count,
-                                onClick = {
-                                    maxTurns = count
-                                    onUpdatePolicy(count, approvalGate)
-                                },
-                                label = { Text("$count") }
-                            )
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Approval Gate antar giliran", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = approvalGate,
-                            onCheckedChange = {
-                                approvalGate = it
-                                onUpdatePolicy(maxTurns, it)
-                            }
+            }
+            item {
+                Text("Mode Orkestrasi", style = MaterialTheme.typography.labelLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RoomMode.entries.forEach { opt ->
+                        FilterChip(
+                            selected = room.parsedMode() == opt,
+                            onClick = { onUpdateMode(opt) },
+                            label = { Text("${opt.label} — ${opt.shortDesc}") }
                         )
                     }
                 }
-                item {
-                    HorizontalDivider()
-                    Text("Anggota & Thread Khusus Room", style = MaterialTheme.typography.labelLarge)
-                }
-                items(allAccounts, key = { it.id }) { acc ->
-                    val member = memberById[acc.id]
-                    val included = member != null
-                    var roleDraft by remember(acc.id, member?.rolePrompt) {
-                        mutableStateOf(member?.rolePrompt ?: "")
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = included,
-                                onCheckedChange = { onToggleMember(acc, it) }
-                            )
-                            Text(acc.displayName, modifier = Modifier.weight(1f))
-                            if (member != null) {
-                                TextButton(onClick = { onToggleMuted(acc.id, !member.isMuted) }) {
-                                    Text(if (member.isMuted) "Unmute" else "Mute")
-                                }
-                            }
-                        }
-                        if (member != null) {
-                            OutlinedTextField(
-                                value = roleDraft,
-                                onValueChange = {
-                                    roleDraft = it
-                                    onUpdateMemberRole(acc.id, it)
-                                },
-                                label = { Text("Peran di grup") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(start = 36.dp)
-                            )
-                            if (!member.threadUrl.isNullOrBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(start = 36.dp)
-                                ) {
-                                    Text(
-                                        text = "Thread: ${member.threadUrl}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(onClick = { onResetThread(acc.id) }) { Text("Reset") }
-                                }
-                            }
-                        }
+            }
+            item {
+                Text("Batas Ronde Otomatis: $maxTurns", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(2, 4, 6, 10, 15).forEach { count ->
+                        FilterChip(
+                            selected = maxTurns == count,
+                            onClick = {
+                                maxTurns = count
+                                onUpdatePolicy(count, approvalGate)
+                            },
+                            label = { Text("$count") }
+                        )
                     }
                 }
-                item {
-                    HorizontalDivider()
-                    OutlinedButton(
-                        onClick = { onClearMessages(); onDismiss() },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Bersihkan Riwayat Chat Room") }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Approval Gate antar giliran", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = approvalGate,
+                        onCheckedChange = {
+                            approvalGate = it
+                            onUpdatePolicy(maxTurns, it)
+                        }
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Selesai") }
+            item {
+                HorizontalDivider()
+                Text("Anggota & Thread Khusus Room", style = MaterialTheme.typography.labelLarge)
+            }
+            items(allAccounts, key = { it.id }) { acc ->
+                val member = memberById[acc.id]
+                val included = member != null
+                var roleDraft by remember(acc.id, member?.rolePrompt) {
+                    mutableStateOf(member?.rolePrompt ?: "")
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = included,
+                            onCheckedChange = { onToggleMember(acc, it) }
+                        )
+                        Text(acc.displayName, modifier = Modifier.weight(1f))
+                        if (member != null) {
+                            TextButton(onClick = { onToggleMuted(acc.id, !member.isMuted) }) {
+                                Text(if (member.isMuted) "Unmute" else "Mute")
+                            }
+                        }
+                    }
+                    if (member != null) {
+                        OutlinedTextField(
+                            value = roleDraft,
+                            onValueChange = {
+                                roleDraft = it
+                                onUpdateMemberRole(acc.id, it)
+                            },
+                            label = { Text("Peran di grup") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(start = 36.dp)
+                        )
+                        if (!member.threadUrl.isNullOrBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 36.dp)
+                            ) {
+                                Text(
+                                    text = "Thread: ${member.threadUrl}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { onResetThread(acc.id) }) { Text("Reset") }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                HorizontalDivider()
+                OutlinedButton(
+                    onClick = { onClearMessages(); onDismiss() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Bersihkan Riwayat Chat Room") }
+            }
         }
-    )
+    }
 }

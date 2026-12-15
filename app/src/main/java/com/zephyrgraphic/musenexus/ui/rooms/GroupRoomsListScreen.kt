@@ -1,5 +1,6 @@
 package com.zephyrgraphic.musenexus.ui.rooms
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,13 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -24,27 +22,19 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,27 +44,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.zephyrgraphic.musenexus.data.local.AccountEntity
 import com.zephyrgraphic.musenexus.data.local.GroupRoomEntity
-import com.zephyrgraphic.musenexus.data.local.RoomMode
+import com.zephyrgraphic.musenexus.ui.components.PulsingStatusDot
+import com.zephyrgraphic.musenexus.ui.theme.StatusAmber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Tab 2 — Persistent Multi-Account Group Chat Rooms list (v2.0).
+ * Tab 2 — Persistent Multi-Account Group Chat Rooms list (v2.1 Obsidian).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupRoomsListScreen(
     viewModel: GroupRoomsViewModel,
+    onCreateRoom: () -> Unit,
     onOpenRoom: (String) -> Unit
 ) {
     val rooms by viewModel.rooms.collectAsState()
-    val accounts by viewModel.accounts.collectAsState()
     val runState by viewModel.orchestratorState.collectAsState()
-
-    var showCreateDialog by remember { mutableStateOf(false) }
     var roomToDelete by remember { mutableStateOf<GroupRoomEntity?>(null) }
 
     Scaffold(
@@ -82,7 +70,7 @@ fun GroupRoomsListScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Grup Chat A2A")
+                        Text("Grup Chat A2A", fontWeight = FontWeight.Bold)
                         Text(
                             text = "${rooms.size} ruang persisten",
                             style = MaterialTheme.typography.labelSmall,
@@ -94,7 +82,7 @@ fun GroupRoomsListScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { showCreateDialog = true },
+                onClick = onCreateRoom,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Buat Grup") }
             )
@@ -122,19 +110,17 @@ fun GroupRoomsListScreen(
                 Text(
                     "Belum ada ruang grup",
                     style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 16.dp)
                 )
                 Text(
-                    "Buat ruang grup agar 2 atau lebih akun Muse.ai dapat saling berkomunikasi, berdiskusi, saling mereview, dan berbagi konteks secara otomatis.",
+                    "Buat ruang grup agar akun-akun Muse.ai dapat saling berdiskusi, mereview, dan berbagi konteks otomatis di satu percakapan.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                    modifier = Modifier.padding(top = 8.dp, bottom = 20.dp)
                 )
-                Button(
-                    onClick = { showCreateDialog = true },
-                    enabled = accounts.isNotEmpty()
-                ) {
-                    Text(if (accounts.isEmpty()) "Tambah Akun Dulu di Dashboard" else "Buat Ruang Grup Pertama")
+                Button(onClick = onCreateRoom) {
+                    Text("Buat Ruang Grup Pertama")
                 }
             }
         } else {
@@ -145,29 +131,40 @@ fun GroupRoomsListScreen(
             ) {
                 items(rooms, key = { it.id }) { room ->
                     val isLive = runState.isRunning && runState.activeRoomId == room.id
-                    Card(
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isLive) StatusAmber else MaterialTheme.colorScheme.outline
+                        ),
                         modifier = Modifier.fillMaxWidth().clickable { onOpenRoom(room.id) }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier.size(44.dp).background(
-                                    if (isLive) Color(0xFFEF6C00) else MaterialTheme.colorScheme.primaryContainer,
-                                    CircleShape
-                                ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Filled.Forum,
-                                    contentDescription = null,
-                                    tint = if (isLive) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                Box(
+                                    modifier = Modifier.size(46.dp).background(
+                                        if (isLive) StatusAmber else MaterialTheme.colorScheme.primaryContainer,
+                                        CircleShape
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Forum,
+                                        contentDescription = null,
+                                        tint = if (isLive) Color.Black else MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                if (isLive) {
+                                    PulsingStatusDot(color = StatusAmber, isPulsing = true, size = 10.dp)
+                                }
                             }
                             Column(
                                 modifier = Modifier.weight(1f).padding(start = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -195,12 +192,12 @@ fun GroupRoomsListScreen(
                                 }
                                 Text(
                                     text = if (isLive) {
-                                        "⚡ ${runState.statusBanner ?: "Sedang berjalan…"}"
+                                        runState.statusBanner ?: "Orkestrasi aktif…"
                                     } else {
                                         room.lastMessagePreview ?: "Belum ada percakapan — ketuk untuk mulai"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isLive) Color(0xFFEF6C00) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isLive) StatusAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -222,25 +219,6 @@ fun GroupRoomsListScreen(
         }
     }
 
-    if (showCreateDialog) {
-        CreateGroupRoomDialog(
-            accounts = accounts,
-            onDismiss = { showCreateDialog = false },
-            onCreate = { name, mode, selected, maxTurns, approval ->
-                viewModel.createRoom(
-                    name = name,
-                    mode = mode,
-                    membersWithRoles = selected,
-                    maxAutoTurns = maxTurns,
-                    approvalGateEnabled = approval
-                ) { roomId ->
-                    showCreateDialog = false
-                    onOpenRoom(roomId)
-                }
-            }
-        )
-    }
-
     roomToDelete?.let { room ->
         AlertDialog(
             onDismissRequest = { roomToDelete = null },
@@ -257,170 +235,6 @@ fun GroupRoomsListScreen(
             }
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CreateGroupRoomDialog(
-    accounts: List<AccountEntity>,
-    onDismiss: () -> Unit,
-    onCreate: (String, RoomMode, List<Pair<AccountEntity, String?>>, Int, Boolean) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(RoomMode.ROUNDTABLE) }
-    var maxTurns by remember { mutableIntStateOf(4) }
-    var approvalGate by remember { mutableStateOf(false) }
-    val orderedIds = remember { mutableStateListOf<String>() }
-    val roleByAccountId = remember {
-        mutableStateMapOf<String, String>().apply {
-            accounts.forEach { acc -> acc.defaultRole?.let { put(acc.id, it) } }
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Buat Ruang Grup Baru") },
-        text = {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Nama grup (mis. Diskusi Riset)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Mode Orkestrasi", style = MaterialTheme.typography.labelLarge)
-                        RoomMode.entries.forEach { option ->
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (mode == option) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.fillMaxWidth().clickable { mode = option }
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Text(option.label, style = MaterialTheme.typography.labelLarge)
-                                    Text(
-                                        option.shortDesc,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Batas Ronde Otomatis: $maxTurns giliran", style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(2, 4, 6, 10).forEach { count ->
-                                FilterChip(
-                                    selected = maxTurns == count,
-                                    onClick = { maxTurns = count },
-                                    label = { Text("$count") }
-                                )
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Approval Gate antar giliran", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            Switch(checked = approvalGate, onCheckedChange = { approvalGate = it })
-                        }
-                    }
-                }
-
-                item {
-                    Text(
-                        "Pilih Anggota sesuai urutan giliran (${orderedIds.size} dipilih):",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-
-                if (accounts.isEmpty()) {
-                    item {
-                        Text(
-                            "Belum ada akun. Tambah akun dulu di Dashboard.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                } else {
-                    items(accounts, key = { it.id }) { acc ->
-                        val idx = orderedIds.indexOf(acc.id)
-                        val selected = idx >= 0
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .clickable {
-                                    if (selected) orderedIds.remove(acc.id) else orderedIds.add(acc.id)
-                                }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = selected,
-                                    onCheckedChange = {
-                                        if (selected) orderedIds.remove(acc.id) else orderedIds.add(acc.id)
-                                    }
-                                )
-                                Text(acc.displayName, modifier = Modifier.weight(1f))
-                                if (selected) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primary
-                                    ) {
-                                        Text(
-                                            text = "${idx + 1}",
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            if (selected) {
-                                OutlinedTextField(
-                                    value = roleByAccountId[acc.id] ?: "",
-                                    onValueChange = { roleByAccountId[acc.id] = it },
-                                    label = { Text("Peran ${acc.displayName} di grup (opsional)") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().padding(start = 36.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val byId = accounts.associateBy { it.id }
-                    val chosen = orderedIds.mapNotNull { id ->
-                        byId[id]?.let { acc -> acc to roleByAccountId[id]?.trim()?.ifEmpty { null } }
-                    }
-                    onCreate(
-                        name.trim().ifEmpty { "Grup Muse" },
-                        mode,
-                        chosen,
-                        maxTurns,
-                        approvalGate
-                    )
-                },
-                enabled = orderedIds.isNotEmpty()
-            ) { Text("Buat & Masuk") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
-        }
-    )
 }
 
 private fun formatRoomTime(ts: Long): String =
