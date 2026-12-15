@@ -13,6 +13,11 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 -keep class com.zephyrgraphic.musenexus.engine.** { *; }
+-keep class com.zephyrgraphic.musenexus.protocol.** { *; }
+-keep class com.zephyrgraphic.musenexus.proxy.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
 
 # Compose runtime basics are handled by the default Android rules +
 # Compose compiler; keep app composables' state holders

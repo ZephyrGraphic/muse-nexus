@@ -11,7 +11,8 @@ enum class RoomMode(val label: String, val shortDesc: String) {
     ROUNDTABLE("Roundtable A2A", "Akun saling sahut otomatis hingga batas ronde"),
     MENTION("@Mention", "Panggil akun spesifik lewat @NamaAkun atau @all"),
     REVIEW("Review & Revisi", "Akun 1 buat draf -> Akun 2 kritik -> Akun 1 revisi"),
-    BROADCAST_POOL("Broadcast / Pool", "Kirim paralel atau bagi batch ke semua anggota");
+    BROADCAST_POOL("Broadcast / Pool", "Kirim paralel atau bagi batch ke semua anggota"),
+    COMMANDER("Commander Dispatch", "1 Komandan pecah tugas -> bagi ke tim -> sintesis akhir");
 
     companion object {
         fun fromStored(raw: String?): RoomMode =
@@ -39,7 +40,9 @@ data class GroupRoomEntity(
     val approvalGateEnabled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val lastMessagePreview: String? = null
+    val lastMessagePreview: String? = null,
+    /** Designated Commander account ID when mode == COMMANDER (v3.0). */
+    val commanderAccountId: String? = null
 ) {
     fun parsedMode(): RoomMode = RoomMode.fromStored(mode)
 }

@@ -51,6 +51,12 @@ class SettingsViewModel @Inject constructor(
     val healthSweepIntervalMin: StateFlow<Int> = settings.healthSweepIntervalMin
     fun setHealthSweepIntervalMin(minutes: Int) = settings.setHealthSweepIntervalMin(minutes)
 
+    val protocolAccelEnabled: StateFlow<Boolean> = settings.protocolAccelEnabled
+    fun setProtocolAccelEnabled(enabled: Boolean) = settings.setProtocolAccelEnabled(enabled)
+
+    val autoApproveSafeEnabled: StateFlow<Boolean> = settings.autoApproveSafeEnabled
+    fun setAutoApproveSafeEnabled(enabled: Boolean) = settings.setAutoApproveSafeEnabled(enabled)
+
     val keepAliveRunning: StateFlow<Boolean> = runtimeRegistry.keepAliveRunning
     val warmAccountIds: StateFlow<Set<String>> = warmPool.warmAccountIds
     val calibrationConfig: StateFlow<CalibrationConfig> = calibrationStore.config

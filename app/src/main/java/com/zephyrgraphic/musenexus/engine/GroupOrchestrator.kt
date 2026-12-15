@@ -10,6 +10,8 @@ import com.zephyrgraphic.musenexus.data.local.SenderType
 import com.zephyrgraphic.musenexus.data.notify.NotificationHelper
 import com.zephyrgraphic.musenexus.data.repository.AccountRepository
 import com.zephyrgraphic.musenexus.data.repository.GroupRepository
+import com.zephyrgraphic.musenexus.data.repository.ProxyPoolRepository
+import com.zephyrgraphic.musenexus.data.settings.SettingsStore
 import com.zephyrgraphic.musenexus.ui.groupchat.PoolDistributor
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
@@ -72,6 +74,9 @@ class GroupOrchestrator @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val accountRepository: AccountRepository,
     private val groupRepository: GroupRepository,
+    private val proxyPoolRepository: ProxyPoolRepository,
+    private val settingsStore: SettingsStore,
+    private val unifiedExecutor: UnifiedAccountExecutor,
     private val warmPool: WarmWebViewPool,
     private val runtimeRegistry: AccountRuntimeRegistry
 ) {
@@ -139,6 +144,7 @@ class GroupOrchestrator @Inject constructor(
                     RoomMode.MENTION -> runMentionFlow(room, text, activeMembers, accountsById)
                     RoomMode.REVIEW -> runReviewFlow(room, activeMembers, accountsById)
                     RoomMode.BROADCAST_POOL -> runBroadcastOrPool(room, text, poolMultiLine, activeMembers, accountsById)
+                    RoomMode.COMMANDER -> runCommanderFlow(room, text, activeMembers, accountsById)
                 }
             } finally {
                 _state.update {
@@ -255,8 +261,8 @@ class GroupOrchestrator @Inject constructor(
                 requireApprovalGate = room.approvalGateEnabled && turn > 1,
                 reviewPhaseHint = null
             )
-            if (outcome == SingleTurnOutcome.STOPPED) break
-            if (outcome == SingleTurnOutcome.STOP_SIGNAL) {
+            if (outcome.status == SingleTurnOutcome.STOPPED) break
+            if (outcome.status == SingleTurnOutcome.STOP_SIGNAL) {
                 groupRepository.appendMessage(
                     roomId = room.id,
                     senderType = SenderType.SYSTEM,
@@ -268,7 +274,7 @@ class GroupOrchestrator @Inject constructor(
                 )
                 break
             }
-            if (outcome == SingleTurnOutcome.COMPLETED) {
+            if (outcome.status == SingleTurnOutcome.COMPLETED) {
                 lastSpeakerId = account.id
             }
             if (turn < maxTurns) delay(Random.nextLong(700L, 1700L))
@@ -316,10 +322,10 @@ class GroupOrchestrator @Inject constructor(
                 requireApprovalGate = room.approvalGateEnabled && turn > 1,
                 reviewPhaseHint = null
             )
-            if (outcome == SingleTurnOutcome.STOPPED || outcome == SingleTurnOutcome.STOP_SIGNAL) break
+            if (outcome.status == SingleTurnOutcome.STOPPED || outcome.status == SingleTurnOutcome.STOP_SIGNAL) break
 
             // Check if the agent itself mentioned another agent in its reply -> route automatically!
-            if (outcome == SingleTurnOutcome.COMPLETED && turn < maxTurns) {
+            if (outcome.status == SingleTurnOutcome.COMPLETED && turn < maxTurns) {
                 val latestMsg = groupRepository.getMessagesOnce(room.id)
                     .lastOrNull { it.senderAccountId == account.id && it.parsedStatus() == MessageStatus.DONE }
                 if (latestMsg != null) {
@@ -370,7 +376,7 @@ class GroupOrchestrator @Inject constructor(
                 requireApprovalGate = room.approvalGateEnabled && idx > 0,
                 reviewPhaseHint = phaseHint
             )
-            if (outcome == SingleTurnOutcome.STOPPED || outcome == SingleTurnOutcome.STOP_SIGNAL) break
+            if (outcome.status == SingleTurnOutcome.STOPPED || outcome.status == SingleTurnOutcome.STOP_SIGNAL) break
             if (idx + 1 < maxTurns) delay(Random.nextLong(600L, 1400L))
         }
         notifyRoomFinished(room, accountsById, members)
@@ -391,7 +397,12 @@ class GroupOrchestrator @Inject constructor(
             members.map { it to userText }
         }
 
-        val canParallel = OrchestratorPolicy.canRunInParallel(memberAccounts)
+        val poolsById = proxyPoolRepository.getPoolsMapOnce()
+        val canParallel = OrchestratorPolicy.canRunInParallel(
+            accounts = memberAccounts,
+            protocolAccelEnabled = settingsStore.protocolAccelEnabled.value,
+            poolsById = poolsById
+        )
         _state.value = OrchestratorRunState(
             activeRoomId = room.id,
             activeRoomName = room.name,
@@ -399,13 +410,13 @@ class GroupOrchestrator @Inject constructor(
             currentTurn = 0,
             maxTurns = tasks.size,
             statusBanner = if (canParallel) {
-                "Broadcast paralel ke ${tasks.size} target (Warm Pool)"
+                "Broadcast paralel ke ${tasks.size} target (Native / Warm Pool)"
             } else {
-                "Broadcast berurutan (proxy berbeda antar akun, anti bocor IP)"
+                "Broadcast berurutan (proxy WebView berbeda antar akun, anti bocor IP)"
             }
         )
 
-        if (canParallel && !poolMultiLine && tasks.size <= warmPool.maxSlots) {
+        if (canParallel && !poolMultiLine && tasks.size <= maxOf(warmPool.maxSlots, 6)) {
             coroutineScope {
                 tasks.mapIndexed { idx, (member, promptOverride) ->
                     async {
@@ -440,14 +451,227 @@ class GroupOrchestrator @Inject constructor(
                     reviewPhaseHint = null,
                     directPromptOverride = if (poolMultiLine) promptOverride else null
                 )
-                if (outcome == SingleTurnOutcome.STOPPED) return
+                if (outcome.status == SingleTurnOutcome.STOPPED) return
                 if (idx + 1 < tasks.size) delay(Random.nextLong(600L, 1400L))
             }
         }
         notifyRoomFinished(room, accountsById, members)
     }
 
+    /**
+     * Mode ke-5 (v3.0): Commander Dispatch (ported from MAAM `group_orchestrator.rs`).
+     * Commander breaks the goal into subtasks -> workers execute in parallel when safe ->
+     * Commander synthesizes final answer across 1–3 rounds.
+     */
+    private suspend fun runCommanderFlow(
+        room: GroupRoomEntity,
+        userGoal: String,
+        members: List<GroupMemberEntity>,
+        accountsById: Map<String, AccountEntity>
+    ) {
+        val commanderMember = members.firstOrNull { it.accountId == room.commanderAccountId }
+            ?: members.first()
+        val commanderAcc = accountsById[commanderMember.accountId] ?: return
+        val workerMembers = members.filter { it.accountId != commanderMember.accountId }
+
+        if (workerMembers.isEmpty()) {
+            _state.value = OrchestratorRunState(
+                activeRoomId = room.id,
+                activeRoomName = room.name,
+                isRunning = true,
+                currentTurn = 1,
+                maxTurns = 1,
+                statusBanner = "Komandan ${commanderAcc.displayName} menjawab langsung..."
+            )
+            runSingleMemberTurn(
+                room = room,
+                member = commanderMember,
+                account = commanderAcc,
+                turnNumber = 1,
+                maxTurns = 1,
+                requireApprovalGate = false,
+                reviewPhaseHint = null,
+                directPromptOverride = userGoal
+            )
+            notifyRoomFinished(room, accountsById, members)
+            return
+        }
+
+        val workers = workerMembers.mapIndexedNotNull { idx, member ->
+            val acc = accountsById[member.accountId] ?: return@mapIndexedNotNull null
+            CommanderWorker(
+                accountId = acc.id,
+                slot = CommanderPlanner.slotLabel(idx),
+                displayName = acc.displayName,
+                providerTag = acc.parsedProvider().shortTag,
+                role = member.rolePrompt ?: acc.defaultRole
+            )
+        }
+        val memberByAccountId = workerMembers.associateBy { it.accountId }
+        val workerByAccountId = workers.associateBy { it.accountId }
+        val poolsById = proxyPoolRepository.getPoolsMapOnce()
+        val maxRounds = room.maxAutoTurns.coerceIn(1, 3)
+
+        _state.value = OrchestratorRunState(
+            activeRoomId = room.id,
+            activeRoomName = room.name,
+            isRunning = true,
+            currentTurn = 0,
+            maxTurns = maxRounds,
+            statusBanner = "Komandan ${commanderAcc.displayName} menyusun rencana tugas..."
+        )
+
+        var commanderPrompt = CommanderPlanner.buildCommanderInstruction(
+            round = 1,
+            maxRounds = maxRounds,
+            userGoal = userGoal,
+            workers = workers
+        )
+
+        for (round in 1..maxRounds) {
+            waitIfPaused()
+            val cmdOutcome = runSingleMemberTurn(
+                room = room,
+                member = commanderMember,
+                account = commanderAcc,
+                turnNumber = round,
+                maxTurns = maxRounds,
+                requireApprovalGate = room.approvalGateEnabled && round > 1,
+                reviewPhaseHint = "Komandan Ronde $round/$maxRounds",
+                directPromptOverride = commanderPrompt
+            )
+            if (cmdOutcome.status == SingleTurnOutcome.STOPPED) break
+            val cmdReply = cmdOutcome.replyText.orEmpty()
+            val plan = CommanderPlanner.parseCommanderPlan(cmdReply, workers, commanderAcc.id)
+
+            when (plan) {
+                is CommanderPlan.FinalAnswer -> break
+                is CommanderPlan.Dispatch -> {
+                    val dispatchDigest = buildString {
+                        append("Komandan ${commanderAcc.displayName} membagi ${plan.tasks.size} tugas (Ronde $round/$maxRounds):\n")
+                        plan.tasks.forEach { t ->
+                            append("- @${t.targetDisplayName} [Slot ${t.targetSlot}]: ${t.instruction.replace('\n', ' ').take(90)}\n")
+                        }
+                    }.trim()
+                    groupRepository.appendMessage(
+                        roomId = room.id,
+                        senderType = SenderType.SYSTEM,
+                        senderAccountId = null,
+                        senderName = "Commander",
+                        content = dispatchDigest,
+                        status = MessageStatus.DONE,
+                        turnNumber = round
+                    )
+
+                    val assignedAccounts = plan.tasks.mapNotNull { accountsById[it.targetAccountId] }
+                    val canParallel = OrchestratorPolicy.canRunInParallel(
+                        accounts = assignedAccounts,
+                        protocolAccelEnabled = settingsStore.protocolAccelEnabled.value,
+                        poolsById = poolsById
+                    )
+                    _state.update {
+                        it.copy(
+                            statusBanner = if (canParallel) {
+                                "Ronde $round/$maxRounds • ${plan.tasks.size} worker eksekusi paralel..."
+                            } else {
+                                "Ronde $round/$maxRounds • ${plan.tasks.size} worker eksekusi berurutan..."
+                            }
+                        )
+                    }
+
+                    val workerResults: List<Triple<CommanderWorker, String?, String?>> = if (canParallel) {
+                        coroutineScope {
+                            plan.tasks.map { dispatch ->
+                                async {
+                                    val w = workerByAccountId[dispatch.targetAccountId] ?: return@async null
+                                    val m = memberByAccountId[dispatch.targetAccountId] ?: return@async null
+                                    val acc = accountsById[dispatch.targetAccountId] ?: return@async null
+                                    val prompt = CommanderPlanner.buildWorkerInstruction(
+                                        commanderName = commanderAcc.displayName,
+                                        userGoal = userGoal,
+                                        subtask = dispatch.instruction,
+                                        workerRole = w.role
+                                    )
+                                    val res = runSingleMemberTurn(
+                                        room = room,
+                                        member = m,
+                                        account = acc,
+                                        turnNumber = round,
+                                        maxTurns = maxRounds,
+                                        requireApprovalGate = false,
+                                        reviewPhaseHint = null,
+                                        directPromptOverride = prompt,
+                                        allowInteractiveRecovery = false
+                                    )
+                                    Triple(w, res.replyText, res.errorReason)
+                                }
+                            }.awaitAll().filterNotNull()
+                        }
+                    } else {
+                        val list = mutableListOf<Triple<CommanderWorker, String?, String?>>()
+                        for (dispatch in plan.tasks) {
+                            waitIfPaused()
+                            val w = workerByAccountId[dispatch.targetAccountId] ?: continue
+                            val m = memberByAccountId[dispatch.targetAccountId] ?: continue
+                            val acc = accountsById[dispatch.targetAccountId] ?: continue
+                            val prompt = CommanderPlanner.buildWorkerInstruction(
+                                commanderName = commanderAcc.displayName,
+                                userGoal = userGoal,
+                                subtask = dispatch.instruction,
+                                workerRole = w.role
+                            )
+                            val res = runSingleMemberTurn(
+                                room = room,
+                                member = m,
+                                account = acc,
+                                turnNumber = round,
+                                maxTurns = maxRounds,
+                                requireApprovalGate = false,
+                                reviewPhaseHint = null,
+                                directPromptOverride = prompt
+                            )
+                            if (res.status == SingleTurnOutcome.STOPPED) break
+                            list.add(Triple(w, res.replyText, res.errorReason))
+                        }
+                        list
+                    }
+
+                    commanderPrompt = CommanderPlanner.buildSynthesisInstruction(
+                        round = round,
+                        maxRounds = maxRounds,
+                        userGoal = userGoal,
+                        results = workerResults
+                    )
+
+                    if (round == maxRounds) {
+                        waitIfPaused()
+                        _state.update {
+                            it.copy(statusBanner = "Komandan ${commanderAcc.displayName} menyusun sintesis akhir...")
+                        }
+                        runSingleMemberTurn(
+                            room = room,
+                            member = commanderMember,
+                            account = commanderAcc,
+                            turnNumber = round,
+                            maxTurns = maxRounds,
+                            requireApprovalGate = false,
+                            reviewPhaseHint = "Sintesis Final",
+                            directPromptOverride = commanderPrompt
+                        )
+                    }
+                }
+            }
+        }
+        notifyRoomFinished(room, accountsById, members)
+    }
+
     private enum class SingleTurnOutcome { COMPLETED, STOP_SIGNAL, SKIPPED, STOPPED }
+
+    private data class TurnExecutionResult(
+        val status: SingleTurnOutcome,
+        val replyText: String? = null,
+        val errorReason: String? = null
+    )
 
     private suspend fun runSingleMemberTurn(
         room: GroupRoomEntity,
@@ -459,7 +683,7 @@ class GroupOrchestrator @Inject constructor(
         reviewPhaseHint: String?,
         directPromptOverride: String? = null,
         allowInteractiveRecovery: Boolean = true
-    ): SingleTurnOutcome {
+    ): TurnExecutionResult {
         val allMessages = groupRepository.getMessagesOnce(room.id)
         val deltaMessages = groupRepository.getMessagesAfter(room.id, member.lastSyncedMessageId)
         val latestSeenIdBeforeTurn = allMessages.lastOrNull()?.id ?: member.lastSyncedMessageId
@@ -502,8 +726,8 @@ class GroupOrchestrator @Inject constructor(
                 is GateDecision.Approve -> {
                     if (!decision.editedPrompt.isNullOrBlank()) composedPrompt = decision.editedPrompt
                 }
-                GateDecision.Skip -> return SingleTurnOutcome.SKIPPED
-                GateDecision.Stop -> return SingleTurnOutcome.STOPPED
+                GateDecision.Skip -> return TurnExecutionResult(SingleTurnOutcome.SKIPPED, errorReason = "Dilewati")
+                GateDecision.Stop -> return TurnExecutionResult(SingleTurnOutcome.STOPPED, errorReason = "Dihentikan")
             }
         }
 
@@ -526,12 +750,13 @@ class GroupOrchestrator @Inject constructor(
             turnNumber = turnNumber
         )
 
-        val result = warmPool.executeGroupTurn(
+        val result = unifiedExecutor.executeGroupTurn(
             account = account,
             roomId = room.id,
             roomName = room.name,
             prompt = composedPrompt,
             targetThreadUrl = member.threadUrl,
+            systemPrompt = member.rolePrompt ?: account.defaultRole,
             onStreamingChunk = { partial ->
                 scope.launch {
                     groupRepository.updateMessage(
@@ -565,11 +790,12 @@ class GroupOrchestrator @Inject constructor(
                     status = MessageStatus.DONE
                 )
                 groupRepository.updateMemberLastSynced(room.id, account.id, messageId)
-                if (DeltaContextComposer.containsStopSignal(result.text)) {
+                val st = if (DeltaContextComposer.containsStopSignal(result.text)) {
                     SingleTurnOutcome.STOP_SIGNAL
                 } else {
                     SingleTurnOutcome.COMPLETED
                 }
+                TurnExecutionResult(st, replyText = result.text)
             }
 
             is TurnDeliveryResult.RateLimited -> {
@@ -581,7 +807,7 @@ class GroupOrchestrator @Inject constructor(
                     status = MessageStatus.FAILED
                 )
                 accountRepository.updateHealthCheck(account.id, System.currentTimeMillis(), result.detail)
-                SingleTurnOutcome.SKIPPED
+                TurnExecutionResult(SingleTurnOutcome.SKIPPED, errorReason = result.detail)
             }
 
             is TurnDeliveryResult.NeedsManual -> {
@@ -593,7 +819,7 @@ class GroupOrchestrator @Inject constructor(
                     status = MessageStatus.NEEDS_MANUAL
                 )
                 if (!allowInteractiveRecovery) {
-                    return SingleTurnOutcome.SKIPPED
+                    return TurnExecutionResult(SingleTurnOutcome.SKIPPED, errorReason = result.reason)
                 }
                 val manualGate = CompletableDeferred<ManualDecision>()
                 manualDeferred = manualGate
@@ -625,17 +851,18 @@ class GroupOrchestrator @Inject constructor(
                             status = MessageStatus.DONE
                         )
                         groupRepository.updateMemberLastSynced(room.id, account.id, messageId)
-                        if (DeltaContextComposer.containsStopSignal(decision.replyText)) {
+                        val st = if (DeltaContextComposer.containsStopSignal(decision.replyText)) {
                             SingleTurnOutcome.STOP_SIGNAL
                         } else {
                             SingleTurnOutcome.COMPLETED
                         }
+                        TurnExecutionResult(st, replyText = decision.replyText)
                     }
                     ManualDecision.Skip -> {
                         groupRepository.updateMemberLastSynced(room.id, account.id, latestSeenIdBeforeTurn)
-                        SingleTurnOutcome.SKIPPED
+                        TurnExecutionResult(SingleTurnOutcome.SKIPPED, errorReason = result.reason)
                     }
-                    ManualDecision.Stop -> SingleTurnOutcome.STOPPED
+                    ManualDecision.Stop -> TurnExecutionResult(SingleTurnOutcome.STOPPED, errorReason = "Dihentikan")
                 }
             }
 
@@ -647,7 +874,7 @@ class GroupOrchestrator @Inject constructor(
                     content = "Gagal: ${result.reason}",
                     status = MessageStatus.FAILED
                 )
-                SingleTurnOutcome.SKIPPED
+                TurnExecutionResult(SingleTurnOutcome.SKIPPED, errorReason = result.reason)
             }
         }
     }

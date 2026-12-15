@@ -39,9 +39,15 @@ class GroupRepository @Inject constructor(
         mode: RoomMode,
         members: List<Pair<AccountEntity, String?>>,
         maxAutoTurns: Int = 4,
-        approvalGateEnabled: Boolean = false
+        approvalGateEnabled: Boolean = false,
+        commanderAccountId: String? = null
     ): GroupRoomEntity {
         val now = System.currentTimeMillis()
+        val resolvedCommander = if (mode == RoomMode.COMMANDER) {
+            commanderAccountId ?: members.firstOrNull()?.first?.id
+        } else {
+            commanderAccountId
+        }
         val room = GroupRoomEntity(
             id = UUID.randomUUID().toString(),
             name = name.trim().ifEmpty { "Grup Muse" },
@@ -49,7 +55,8 @@ class GroupRepository @Inject constructor(
             maxAutoTurns = maxAutoTurns.coerceIn(1, 20),
             approvalGateEnabled = approvalGateEnabled,
             createdAt = now,
-            updatedAt = now
+            updatedAt = now,
+            commanderAccountId = resolvedCommander
         )
         dao.upsertRoom(room)
         val memberRows = members.mapIndexed { idx, (account, role) ->
@@ -66,6 +73,10 @@ class GroupRepository @Inject constructor(
 
     suspend fun updateRoomMode(roomId: String, mode: RoomMode) {
         dao.updateRoomMode(roomId, mode.name, System.currentTimeMillis())
+    }
+
+    suspend fun updateRoomCommander(roomId: String, commanderAccountId: String?) {
+        dao.updateRoomCommander(roomId, commanderAccountId, System.currentTimeMillis())
     }
 
     suspend fun updateRoomPolicy(roomId: String, maxAutoTurns: Int, approvalGateEnabled: Boolean) {

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,7 +71,7 @@ import com.zephyrgraphic.musenexus.ui.theme.accountColorFor
  * - Sticky bottom bar with imePadding() keeps "Buat & Masuk" always visible.
  * - Inline quick-add account sheet when no accounts exist yet.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CreateGroupRoomScreen(
     viewModel: GroupRoomsViewModel,
@@ -83,6 +85,7 @@ fun CreateGroupRoomScreen(
     var mode by remember { mutableStateOf(RoomMode.ROUNDTABLE) }
     var maxTurns by remember { mutableIntStateOf(4) }
     var approvalGate by remember { mutableStateOf(false) }
+    var commanderId by remember { mutableStateOf<String?>(null) }
     var autoSeeded by remember { mutableStateOf(false) }
     var showQuickAddSheet by remember { mutableStateOf(false) }
 
@@ -172,6 +175,9 @@ fun CreateGroupRoomScreen(
                                     membersWithRoles = chosen,
                                     maxAutoTurns = maxTurns,
                                     approvalGateEnabled = approvalGate,
+                                    commanderAccountId = if (mode == RoomMode.COMMANDER) {
+                                        commanderId?.takeIf { it in orderedIds } ?: orderedIds.firstOrNull()
+                                    } else null,
                                     onCreated = onRoomCreated
                                 )
                             },
@@ -300,11 +306,23 @@ fun CreateGroupRoomScreen(
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                                    Text(
-                                        text = acc.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = acc.displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = acc.parsedProvider().shortTag,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = if (acc.isLoggedIn) "Online" else "Belum login (tetap bisa masuk grup)",
                                         style = MaterialTheme.typography.labelSmall,
@@ -402,6 +420,37 @@ fun CreateGroupRoomScreen(
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary
                                     )
+                                }
+                            }
+                        }
+                    }
+                    if (mode == RoomMode.COMMANDER && orderedIds.isNotEmpty()) {
+                        val effectiveCmdId = commanderId?.takeIf { it in orderedIds } ?: orderedIds.first()
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "Pilih Komandan (Pembagi Tugas & Sintesis)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    val byId = accounts.associateBy { it.id }
+                                    orderedIds.forEach { id ->
+                                        val acc = byId[id] ?: return@forEach
+                                        FilterChip(
+                                            selected = effectiveCmdId == id,
+                                            onClick = { commanderId = id },
+                                            label = { Text("${acc.displayName} (${acc.parsedProvider().shortTag})") }
+                                        )
+                                    }
                                 }
                             }
                         }

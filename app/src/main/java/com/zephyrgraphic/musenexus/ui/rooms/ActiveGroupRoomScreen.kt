@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -424,6 +426,7 @@ fun ActiveGroupRoomScreen(
             allAccounts = allAccounts,
             onDismiss = { showRoomSettings = false },
             onUpdateMode = { viewModel.updateRoomMode(roomId, it) },
+            onUpdateCommander = { viewModel.updateRoomCommander(roomId, it) },
             onUpdatePolicy = { maxT, gate -> viewModel.updateRoomPolicy(roomId, maxT, gate) },
             onToggleMember = { account, included ->
                 if (included) {
@@ -761,7 +764,7 @@ private fun ManualRecoveryBanner(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun RoomSettingsDialog(
     room: GroupRoomEntity,
@@ -769,6 +772,7 @@ private fun RoomSettingsDialog(
     allAccounts: List<AccountEntity>,
     onDismiss: () -> Unit,
     onUpdateMode: (RoomMode) -> Unit,
+    onUpdateCommander: (String?) -> Unit,
     onUpdatePolicy: (Int, Boolean) -> Unit,
     onToggleMember: (AccountEntity, Boolean) -> Unit,
     onUpdateMemberRole: (String, String?) -> Unit,
@@ -812,6 +816,23 @@ private fun RoomSettingsDialog(
                             onClick = { onUpdateMode(opt) },
                             label = { Text("${opt.label} — ${opt.shortDesc}") }
                         )
+                    }
+                }
+            }
+            if (room.parsedMode() == RoomMode.COMMANDER && members.isNotEmpty()) {
+                item {
+                    val byId = allAccounts.associateBy { it.id }
+                    val activeCmd = room.commanderAccountId ?: members.first().accountId
+                    Text("Komandan Orkestrasi", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        members.forEach { m ->
+                            val acc = byId[m.accountId] ?: return@forEach
+                            FilterChip(
+                                selected = activeCmd == acc.id,
+                                onClick = { onUpdateCommander(acc.id) },
+                                label = { Text(acc.displayName) }
+                            )
+                        }
                     }
                 }
             }

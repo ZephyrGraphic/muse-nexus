@@ -6,6 +6,7 @@ import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import com.zephyrgraphic.musenexus.data.local.AccountEntity
+import com.zephyrgraphic.musenexus.proxy.ResolvedProxy
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -42,16 +43,25 @@ object ProxyApplier {
 
     /** Applies (or clears) the proxy for [account]; resumes when the platform confirms. */
     suspend fun applyFor(context: Context, account: AccountEntity) {
+        val host = account.proxyHost
+        val port = account.proxyPort
+        val legacy = if (!host.isNullOrBlank() && port != null && port in 1..65535) {
+            ResolvedProxy("http", host.trim(), port, rawExpandedUrl = "http://${host.trim()}:$port")
+        } else null
+        applyResolved(context, legacy)
+    }
+
+    /** Applies a v3.0 [ResolvedProxy] (HTTP/HTTPS/SOCKS5) to WebView ProxyController. */
+    suspend fun applyResolved(context: Context, resolved: ResolvedProxy?) {
         if (!isSupported()) return
         val controller = ProxyController.getInstance()
         val executor = ContextCompat.getMainExecutor(context)
         suspendCancellableCoroutine { cont ->
             val done = Runnable { if (cont.isActive) cont.resume(Unit) }
-            val host = account.proxyHost
-            val port = account.proxyPort
-            if (host != null && port != null) {
+            if (resolved != null) {
+                val rule = "${resolved.scheme}://${resolved.host}:${resolved.port}"
                 val config = ProxyConfig.Builder()
-                    .addProxyRule("$host:$port")
+                    .addProxyRule(rule)
                     .build()
                 controller.setProxyOverride(config, executor, done)
             } else {

@@ -8,12 +8,16 @@ import androidx.room.RoomDatabase
         AccountEntity::class,
         GroupRoomEntity::class,
         GroupMemberEntity::class,
-        GroupMessageEntity::class
+        GroupMessageEntity::class,
+        DirectMessageEntity::class,
+        ProxyPoolEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun groupDao(): GroupDao
+    abstract fun directMessageDao(): DirectMessageDao
+    abstract fun proxyPoolDao(): ProxyPoolDao
 }

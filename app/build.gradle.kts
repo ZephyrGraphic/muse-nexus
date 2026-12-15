@@ -14,8 +14,8 @@ android {
         applicationId = "com.zephyrgraphic.musenexus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "2.1.0"
+        versionCode = 30
+        versionName = "3.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -91,6 +91,9 @@ dependencies {
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Native Muse protocol (HTTP/2, WebSocket, per-client Proxy) & OpenAI SSE (v3.0)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Biometric app lock (AF-03)
     implementation("androidx.biometric:biometric:1.1.0")

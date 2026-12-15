@@ -14,10 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,15 +41,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.zephyrgraphic.musenexus.data.local.ProviderType
 import com.zephyrgraphic.musenexus.data.notify.NotificationHelper
 import com.zephyrgraphic.musenexus.service.NexusKeepAliveService
 import com.zephyrgraphic.musenexus.ui.accounts.AccountViewModel
-import com.zephyrgraphic.musenexus.ui.accounts.DashboardScreen
+import com.zephyrgraphic.musenexus.ui.contacts.ContactsMissionScreen
+import com.zephyrgraphic.musenexus.ui.direct.DirectChatScreen
+import com.zephyrgraphic.musenexus.ui.direct.DirectChatViewModel
 import com.zephyrgraphic.musenexus.ui.lock.BiometricGate
 import com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel
+import com.zephyrgraphic.musenexus.ui.messages.MessagesHubScreen
+import com.zephyrgraphic.musenexus.ui.proxy.ProxyPoolScreen
+import com.zephyrgraphic.musenexus.ui.proxy.ProxyPoolViewModel
 import com.zephyrgraphic.musenexus.ui.rooms.ActiveGroupRoomScreen
 import com.zephyrgraphic.musenexus.ui.rooms.CreateGroupRoomScreen
-import com.zephyrgraphic.musenexus.ui.rooms.GroupRoomsListScreen
 import com.zephyrgraphic.musenexus.ui.rooms.GroupRoomsViewModel
 import com.zephyrgraphic.musenexus.ui.settings.SettingsAndInspectorScreen
 import com.zephyrgraphic.musenexus.ui.theme.MuseNexusTheme
@@ -65,11 +69,11 @@ private data class TopTab(
     val icon: ImageVector
 )
 
+/** v3.0 WeChat/QQ-inspired 3-Tab Mobile Navigation on Obsidian Command-Center. */
 private val TopTabs = listOf(
-    TopTab("dashboard", "Dashboard", Icons.Filled.Dashboard),
-    TopTab("rooms", "Grup", Icons.Filled.Groups),
-    TopTab("webview_tab", "WebView", Icons.Filled.Language),
-    TopTab("settings", "Setelan", Icons.Filled.Settings)
+    TopTab("messages", "Pesan", Icons.Filled.Chat),
+    TopTab("contacts", "Kontak", Icons.Filled.Contacts),
+    TopTab("me", "Saya", Icons.Filled.Person)
 )
 
 @AndroidEntryPoint
@@ -114,8 +118,10 @@ class MainActivity : FragmentActivity() {
                     val navController = rememberNavController()
                     val accountViewModel: AccountViewModel = hiltViewModel()
                     val groupRoomsViewModel: GroupRoomsViewModel = hiltViewModel()
+                    val directChatViewModel: DirectChatViewModel = hiltViewModel()
+                    val proxyPoolViewModel: ProxyPoolViewModel = hiltViewModel()
+
                     val accountState by accountViewModel.uiState.collectAsState()
-                    val rooms by groupRoomsViewModel.rooms.collectAsState()
                     val bgCheckEnabled by settingsViewModel.bgCheckEnabled.collectAsState()
                     val keepAliveEnabled by settingsViewModel.keepAliveEnabled.collectAsState()
                     var pendingInspectAccountId by remember { mutableStateOf<String?>(null) }
@@ -145,13 +151,16 @@ class MainActivity : FragmentActivity() {
                     }
 
                     LaunchedEffect(pendingAccountId, accountState.accounts) {
-                        val target = pendingAccountId
-                        if (target != null && accountState.accounts.any { it.id == target }) {
-                            accountViewModel.switchAccount(target)
-                            navController.navigate("webview_tab") {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                        val targetId = pendingAccountId
+                        val acc = targetId?.let { id -> accountState.accounts.firstOrNull { it.id == id } }
+                        if (acc != null) {
+                            accountViewModel.switchAccount(acc.id)
+                            val openNative = acc.parsedProvider() == ProviderType.OPENAI_API ||
+                                (acc.parsedProvider() == ProviderType.MUSE && acc.lightweightMode)
+                            if (openNative) {
+                                navController.navigate("direct_chat/${acc.id}")
+                            } else {
+                                navController.navigate("webview/${acc.id}")
                             }
                             pendingAccountId = null
                         }
@@ -190,32 +199,47 @@ class MainActivity : FragmentActivity() {
                                 .fillMaxSize()
                                 .padding(bottom = innerPadding.calculateBottomPadding())
                         ) {
-                            NavHost(navController = navController, startDestination = "dashboard") {
-                                composable("dashboard") {
-                                    DashboardScreen(
-                                        viewModel = accountViewModel,
-                                        activeRoomCount = rooms.size,
-                                        onOpenAccount = { account ->
-                                            accountViewModel.switchAccount(account.id)
-                                            navigateTopTab("webview_tab")
+                            NavHost(navController = navController, startDestination = "messages") {
+                                composable("messages") {
+                                    MessagesHubScreen(
+                                        accountViewModel = accountViewModel,
+                                        groupRoomsViewModel = groupRoomsViewModel,
+                                        onCreateRoom = { navController.navigate("create_room") },
+                                        onOpenRoom = { roomId -> navController.navigate("room/$roomId") },
+                                        onOpenDirectChat = { acc ->
+                                            accountViewModel.switchAccount(acc.id)
+                                            navController.navigate("direct_chat/${acc.id}")
                                         },
-                                        onOpenGroupRooms = { navigateTopTab("rooms") },
-                                        onOpenActiveRoom = { roomId ->
-                                            navController.navigate("room/$roomId")
+                                        onOpenWebView = { acc ->
+                                            accountViewModel.switchAccount(acc.id)
+                                            navController.navigate("webview/${acc.id}")
                                         },
-                                        onInspectAccount = { account ->
-                                            pendingInspectAccountId = account.id
-                                            navigateTopTab("settings")
-                                        }
+                                        onOpenProxyPools = { navController.navigate("proxy_pools") }
                                     )
                                 }
-                                composable("rooms") {
-                                    GroupRoomsListScreen(
-                                        viewModel = groupRoomsViewModel,
+                                composable("contacts") {
+                                    ContactsMissionScreen(
+                                        accountViewModel = accountViewModel,
+                                        groupRoomsViewModel = groupRoomsViewModel,
                                         onCreateRoom = { navController.navigate("create_room") },
-                                        onOpenRoom = { roomId ->
-                                            navController.navigate("room/$roomId")
-                                        }
+                                        onOpenRoom = { roomId -> navController.navigate("room/$roomId") },
+                                        onOpenDirectChat = { acc ->
+                                            accountViewModel.switchAccount(acc.id)
+                                            navController.navigate("direct_chat/${acc.id}")
+                                        },
+                                        onOpenWebView = { acc ->
+                                            accountViewModel.switchAccount(acc.id)
+                                            navController.navigate("webview/${acc.id}")
+                                        },
+                                        onOpenProxyPools = { navController.navigate("proxy_pools") }
+                                    )
+                                }
+                                composable("me") {
+                                    SettingsAndInspectorScreen(
+                                        settingsViewModel = settingsViewModel,
+                                        accountViewModel = accountViewModel,
+                                        preselectedInspectAccountId = pendingInspectAccountId,
+                                        onOpenProxyPools = { navController.navigate("proxy_pools") }
                                     )
                                 }
                                 composable("create_room") {
@@ -243,15 +267,42 @@ class MainActivity : FragmentActivity() {
                                         onBack = { navController.popBackStack() }
                                     )
                                 }
-                                composable("webview_tab") {
-                                    val active = accountState.activeAccount ?: accountState.accounts.firstOrNull()
+                                composable(
+                                    route = "direct_chat/{accountId}",
+                                    arguments = listOf(navArgument("accountId") { type = NavType.StringType })
+                                ) { entry ->
+                                    val accountId = entry.arguments?.getString("accountId") ?: return@composable
+                                    DirectChatScreen(
+                                        accountId = accountId,
+                                        viewModel = directChatViewModel,
+                                        onBack = { navController.popBackStack() },
+                                        onSwitchToWebView = { targetId ->
+                                            accountViewModel.switchAccount(targetId)
+                                            navController.navigate("webview/$targetId")
+                                        }
+                                    )
+                                }
+                                composable(
+                                    route = "webview/{accountId}",
+                                    arguments = listOf(navArgument("accountId") { type = NavType.StringType })
+                                ) { entry ->
+                                    val accountId = entry.arguments?.getString("accountId") ?: return@composable
+                                    val webAccounts = accountState.accounts.filter { it.parsedProvider() != ProviderType.OPENAI_API }
+                                    val target = webAccounts.firstOrNull { it.id == accountId }
+                                        ?: accountState.activeAccount
+                                        ?: webAccounts.firstOrNull()
                                     WebViewScreen(
-                                        account = active,
-                                        accounts = accountState.accounts,
+                                        account = target,
+                                        accounts = webAccounts,
                                         warmPool = accountViewModel.warmPool,
-                                        showBackButton = false,
+                                        showBackButton = true,
+                                        onBack = { navController.popBackStack() },
                                         onSwitchAccount = { other ->
                                             accountViewModel.switchAccount(other.id)
+                                            navController.navigate("webview/${other.id}") {
+                                                popUpTo("webview/$accountId") { inclusive = true }
+                                                launchSingleTop = true
+                                            }
                                         },
                                         onEmailDetected = { acc, email ->
                                             accountViewModel.onEmailDetected(acc, email)
@@ -263,18 +314,17 @@ class MainActivity : FragmentActivity() {
                                         onUrlChanged = { id, url -> accountViewModel.onWebViewUrlChanged(id, url) },
                                         onOpenInspector = { acc ->
                                             pendingInspectAccountId = acc.id
-                                            navigateTopTab("settings")
+                                            navigateTopTab("me")
                                         },
                                         onHibernateAccount = { accId ->
                                             accountViewModel.hibernateAccount(accId)
                                         }
                                     )
                                 }
-                                composable("settings") {
-                                    SettingsAndInspectorScreen(
-                                        settingsViewModel = settingsViewModel,
-                                        accountViewModel = accountViewModel,
-                                        preselectedInspectAccountId = pendingInspectAccountId
+                                composable("proxy_pools") {
+                                    ProxyPoolScreen(
+                                        viewModel = proxyPoolViewModel,
+                                        onBack = { navController.popBackStack() }
                                     )
                                 }
                             }

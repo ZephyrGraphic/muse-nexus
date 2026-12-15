@@ -22,12 +22,15 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import com.zephyrgraphic.musenexus.data.local.AccountEntity
+import com.zephyrgraphic.musenexus.data.repository.ProxyPoolRepository
 import com.zephyrgraphic.musenexus.data.settings.SettingsStore
 import com.zephyrgraphic.musenexus.data.webview.CalibrationStore
 import com.zephyrgraphic.musenexus.data.webview.EmailDetector
 import com.zephyrgraphic.musenexus.data.webview.ProfileManager
 import com.zephyrgraphic.musenexus.data.webview.ProxyApplier
 import com.zephyrgraphic.musenexus.data.webview.QuotaDetector
+import com.zephyrgraphic.musenexus.protocol.SiteAdapterPresets
+import com.zephyrgraphic.musenexus.proxy.ProxyPoolResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -84,12 +87,14 @@ class WarmWebViewPool @Inject constructor(
     @ApplicationContext private val appContext: Context,
     private val calibrationStore: CalibrationStore,
     private val settingsStore: SettingsStore,
+    private val proxyPoolRepository: ProxyPoolRepository,
     private val runtimeRegistry: AccountRuntimeRegistry
 ) {
     private class PoolSlot(
         val accountId: String,
         val profileId: String,
         var displayName: String,
+        var homeBaseUrl: String,
         val contextWrapper: MutableContextWrapper,
         val webView: WebView,
         var lastTouchedAt: Long = System.currentTimeMillis(),
@@ -213,9 +218,12 @@ class WarmWebViewPool @Inject constructor(
         callbacks: WebViewUiCallbacks,
         targetUrl: String? = null
     ) = withContext(Dispatchers.Main.immediate) {
-        ProxyApplier.applyFor(appContext, account)
-        val slot = getOrCreateSlot(account, targetUrl ?: account.lastUrl)
+        val poolsById = withContext(Dispatchers.IO) { proxyPoolRepository.getPoolsMapOnce() }
+        ProxyApplier.applyResolved(appContext, ProxyPoolResolver.resolveForAccount(account, poolsById))
+        val effectiveUrl = targetUrl ?: account.effectiveStartUrl(calibrationStore.current.baseUrl)
+        val slot = getOrCreateSlot(account, effectiveUrl)
         slot.displayName = account.displayName
+        slot.homeBaseUrl = account.siteUrl?.takeIf { it.isNotBlank() } ?: calibrationStore.current.baseUrl
         slot.uiCallbacks = callbacks
         slot.lastTouchedAt = System.currentTimeMillis()
         slot.contextWrapper.baseContext = activityContext
@@ -274,7 +282,7 @@ class WarmWebViewPool @Inject constructor(
     fun loadNewChat(accountId: String) {
         scope.launch {
             val slot = slots[accountId] ?: return@launch
-            navigateSlot(slot, calibrationStore.current.baseUrl)
+            navigateSlot(slot, slot.homeBaseUrl.ifBlank { calibrationStore.current.baseUrl })
         }
     }
 
@@ -353,8 +361,9 @@ class WarmWebViewPool @Inject constructor(
         withContext(Dispatchers.Main.immediate) {
             val start = System.currentTimeMillis()
             val slot = slots[account.id]
-            val cfg = calibrationStore.current
-            val loggedIn = ProfileManager.isLoggedIn(account.profileId, cfg.baseUrl, cfg.sessionCookieMarkers)
+            val baseUrl = account.effectiveStartUrl(calibrationStore.current.baseUrl)
+            val cfg = SiteAdapterPresets.resolveCalibrationForUrl(baseUrl, calibrationStore.current)
+            val loggedIn = ProfileManager.isLoggedIn(account.profileId, baseUrl, cfg.sessionCookieMarkers)
             if (slot == null) {
                 return@withContext (System.currentTimeMillis() - start) to loggedIn
             }
@@ -420,10 +429,12 @@ class WarmWebViewPool @Inject constructor(
         onStreamingChunk: (String) -> Unit,
         onThreadUrlCaptured: (String) -> Unit
     ): TurnDeliveryResult = withContext(Dispatchers.Main.immediate) {
-        val cfg = calibrationStore.current
-        ProxyApplier.applyFor(appContext, account)
+        val poolsById = withContext(Dispatchers.IO) { proxyPoolRepository.getPoolsMapOnce() }
+        ProxyApplier.applyResolved(appContext, ProxyPoolResolver.resolveForAccount(account, poolsById))
 
-        val desiredUrl = targetThreadUrl?.takeIf { it.isNotBlank() } ?: cfg.baseUrl
+        val desiredUrl = targetThreadUrl?.takeIf { it.isNotBlank() }
+            ?: account.effectiveStartUrl(calibrationStore.current.baseUrl)
+        val cfg = SiteAdapterPresets.resolveCalibrationForUrl(desiredUrl, calibrationStore.current)
         val slot = getOrCreateSlot(account, desiredUrl)
         slot.lastTouchedAt = System.currentTimeMillis()
         slot.onThreadUrlCaptured = onThreadUrlCaptured
@@ -628,10 +639,12 @@ class WarmWebViewPool @Inject constructor(
         }
         webView.addJavascriptInterface(MuseJsBridgeImpl(), "MuseBridge")
 
+        val homeUrl = account.siteUrl?.takeIf { it.isNotBlank() } ?: calibrationStore.current.baseUrl
         val slot = PoolSlot(
             accountId = account.id,
             profileId = account.profileId,
             displayName = account.displayName,
+            homeBaseUrl = homeUrl,
             contextWrapper = wrapper,
             webView = webView,
             defaultMobileUa = sanitizedMobileUa,
@@ -725,10 +738,11 @@ class WarmWebViewPool @Inject constructor(
                 slot.isLoaded = true
                 slot.currentUrl = url
                 slot.pendingPageReady?.complete(true)
-                val cfg = calibrationStore.current
+                val cfg = SiteAdapterPresets.resolveCalibrationForUrl(url ?: slot.homeBaseUrl, calibrationStore.current)
                 view?.evaluateJavascript(MuseJsScripts.buildBridgeBootstrapScript(account.id, cfg), null)
 
-                val loggedIn = ProfileManager.isLoggedIn(slot.profileId, cfg.baseUrl, cfg.sessionCookieMarkers)
+                val checkUrl = url?.takeIf { it.startsWith("http") } ?: slot.homeBaseUrl
+                val loggedIn = ProfileManager.isLoggedIn(slot.profileId, checkUrl, cfg.sessionCookieMarkers)
                 runtimeRegistry.update(account.id) {
                     it.copy(
                         isWarm = true,
@@ -788,7 +802,8 @@ class WarmWebViewPool @Inject constructor(
         slots[account.id] = slot
         publishWarmIds()
 
-        val loadTarget = initialUrl?.takeIf { it.isNotBlank() } ?: calibrationStore.current.baseUrl
+        val loadTarget = initialUrl?.takeIf { it.isNotBlank() }
+            ?: account.effectiveStartUrl(calibrationStore.current.baseUrl)
         slot.currentUrl = loadTarget
         runtimeRegistry.update(account.id) {
             it.copy(isWarm = true, status = RuntimeStatus.WARM_LOADING, currentUrl = loadTarget)

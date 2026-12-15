@@ -75,6 +75,23 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         _healthSweepIntervalMin.value = clamped
     }
 
+    // v3.0 Native Muse protocol acceleration & auto-approve safe tool permissions
+    private val _protocolAccelEnabled = MutableStateFlow(prefs.getBoolean(KEY_PROTOCOL_ACCEL, true))
+    val protocolAccelEnabled: StateFlow<Boolean> = _protocolAccelEnabled.asStateFlow()
+
+    fun setProtocolAccelEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PROTOCOL_ACCEL, enabled).apply()
+        _protocolAccelEnabled.value = enabled
+    }
+
+    private val _autoApproveSafeEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_APPROVE, true))
+    val autoApproveSafeEnabled: StateFlow<Boolean> = _autoApproveSafeEnabled.asStateFlow()
+
+    fun setAutoApproveSafeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_APPROVE, enabled).apply()
+        _autoApproveSafeEnabled.value = enabled
+    }
+
     private companion object {
         const val KEY_BIOMETRIC = "biometric_lock_enabled"
         const val KEY_THEME_MODE = "theme_mode"
@@ -83,5 +100,7 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         const val KEY_KEEP_ALIVE = "keep_alive_service_enabled"
         const val KEY_WARM_POOL_SIZE = "warm_pool_max_size"
         const val KEY_SWEEP_INTERVAL = "health_sweep_interval_min"
+        const val KEY_PROTOCOL_ACCEL = "protocol_accel_enabled"
+        const val KEY_AUTO_APPROVE = "auto_approve_safe_enabled"
     }
 }

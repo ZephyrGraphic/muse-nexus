@@ -36,10 +36,14 @@ class SessionCheckWorker(context: Context, params: WorkerParameters) :
             val calibration = CalibrationConfig.fromJson(prefs.getString("calibration_config_json", null))
             val dao = db.accountDao()
             for (account in dao.getAllAccountsOnce()) {
+                if (account.parsedProvider() == com.zephyrgraphic.musenexus.data.local.ProviderType.OPENAI_API) {
+                    continue
+                }
+                val checkUrl = account.effectiveStartUrl(calibration.baseUrl)
                 val nowLoggedIn = try {
                     ProfileManager.isLoggedIn(
                         profileId = account.profileId,
-                        baseUrl = calibration.baseUrl,
+                        baseUrl = checkUrl,
                         customMarkers = calibration.sessionCookieMarkers
                     )
                 } catch (_: Exception) {

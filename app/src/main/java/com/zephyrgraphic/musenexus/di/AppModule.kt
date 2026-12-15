@@ -6,7 +6,9 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.zephyrgraphic.musenexus.data.local.AccountDao
 import com.zephyrgraphic.musenexus.data.local.AppDatabase
+import com.zephyrgraphic.musenexus.data.local.DirectMessageDao
 import com.zephyrgraphic.musenexus.data.local.GroupDao
+import com.zephyrgraphic.musenexus.data.local.ProxyPoolDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -98,8 +100,56 @@ object AppModule {
         }
     }
 
+    private val migration5To6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE accounts ADD COLUMN providerType TEXT NOT NULL DEFAULT 'MUSE'")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN siteUrl TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN apiBaseUrl TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN apiKey TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN apiModel TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN lightweightMode INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN quotaPercent INTEGER")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN quotaResetText TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN extraQuotaInfo TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN proxyPoolId TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN proxySessionSalt TEXT")
+            db.execSQL("ALTER TABLE accounts ADD COLUMN proxyUrlOverride TEXT")
+
+            db.execSQL("ALTER TABLE group_rooms ADD COLUMN commanderAccountId TEXT")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS direct_messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    accountId TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    createdAt INTEGER NOT NULL,
+                    FOREIGN KEY(accountId) REFERENCES accounts(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_direct_messages_accountId_id ON direct_messages(accountId, id)")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS proxy_pools (
+                    id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    nodesText TEXT NOT NULL,
+                    dynamicRotation INTEGER NOT NULL,
+                    lastTestSummary TEXT,
+                    updatedAt INTEGER NOT NULL,
+                    PRIMARY KEY(id)
+                )
+                """.trimIndent()
+            )
+        }
+    }
+
     /** All migrations, shared with the home-screen widget's direct DB access. */
-    val ALL_MIGRATIONS = arrayOf(migration1To2, migration2To3, migration3To4, migration4To5)
+    val ALL_MIGRATIONS = arrayOf(migration1To2, migration2To3, migration3To4, migration4To5, migration5To6)
 
     @Provides
     @Singleton
@@ -113,4 +163,10 @@ object AppModule {
 
     @Provides
     fun provideGroupDao(db: AppDatabase): GroupDao = db.groupDao()
+
+    @Provides
+    fun provideDirectMessageDao(db: AppDatabase): DirectMessageDao = db.directMessageDao()
+
+    @Provides
+    fun provideProxyPoolDao(db: AppDatabase): ProxyPoolDao = db.proxyPoolDao()
 }

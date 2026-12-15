@@ -58,6 +58,7 @@ class GroupRoomsViewModel @Inject constructor(
         membersWithRoles: List<Pair<AccountEntity, String?>>,
         maxAutoTurns: Int,
         approvalGateEnabled: Boolean,
+        commanderAccountId: String? = null,
         onCreated: (String) -> Unit
     ) {
         viewModelScope.launch {
@@ -66,7 +67,8 @@ class GroupRoomsViewModel @Inject constructor(
                 mode = mode,
                 members = membersWithRoles,
                 maxAutoTurns = maxAutoTurns,
-                approvalGateEnabled = approvalGateEnabled
+                approvalGateEnabled = approvalGateEnabled,
+                commanderAccountId = commanderAccountId
             )
             onCreated(room.id)
         }
@@ -87,6 +89,10 @@ class GroupRoomsViewModel @Inject constructor(
 
     fun updateRoomMode(roomId: String, mode: RoomMode) {
         viewModelScope.launch { groupRepository.updateRoomMode(roomId, mode) }
+    }
+
+    fun updateRoomCommander(roomId: String, commanderAccountId: String?) {
+        viewModelScope.launch { groupRepository.updateRoomCommander(roomId, commanderAccountId) }
     }
 
     fun updateRoomPolicy(roomId: String, maxAutoTurns: Int, approvalGateEnabled: Boolean) {

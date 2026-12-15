@@ -23,6 +23,9 @@ interface GroupDao {
     @Query("UPDATE group_rooms SET mode = :mode, updatedAt = :updatedAt WHERE id = :roomId")
     suspend fun updateRoomMode(roomId: String, mode: String, updatedAt: Long)
 
+    @Query("UPDATE group_rooms SET commanderAccountId = :commanderId, updatedAt = :updatedAt WHERE id = :roomId")
+    suspend fun updateRoomCommander(roomId: String, commanderId: String?, updatedAt: Long)
+
     @Query(
         "UPDATE group_rooms SET maxAutoTurns = :maxTurns, approvalGateEnabled = :approvalGate, " +
             "updatedAt = :updatedAt WHERE id = :roomId"

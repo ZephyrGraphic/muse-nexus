@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -74,7 +76,8 @@ import com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel
 fun SettingsAndInspectorScreen(
     settingsViewModel: SettingsViewModel,
     accountViewModel: AccountViewModel,
-    preselectedInspectAccountId: String? = null
+    preselectedInspectAccountId: String? = null,
+    onOpenProxyPools: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val accountState by accountViewModel.uiState.collectAsState()
@@ -86,6 +89,8 @@ fun SettingsAndInspectorScreen(
     val keepAliveRunning by settingsViewModel.keepAliveRunning.collectAsState()
     val warmPoolMaxSize by settingsViewModel.warmPoolMaxSize.collectAsState()
     val warmIds by settingsViewModel.warmAccountIds.collectAsState()
+    val protocolAccelEnabled by settingsViewModel.protocolAccelEnabled.collectAsState()
+    val autoApproveSafeEnabled by settingsViewModel.autoApproveSafeEnabled.collectAsState()
     val calibration by settingsViewModel.calibrationConfig.collectAsState()
     val snapshot by settingsViewModel.inspectorSnapshot.collectAsState()
     val isCapturing by settingsViewModel.isCapturing.collectAsState()
@@ -173,13 +178,65 @@ fun SettingsAndInspectorScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Setelan & Live Inspector") }) }
+        topBar = { TopAppBar(title = { Text("Saya — Engine & Setelan", fontWeight = FontWeight.Bold) }) }
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 0. Native Protocol Acceleration & Proxy Pool (v3.0)
+            item(key = "v3_protocol_proxy") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Protokol Native Muse & Proxy (v3.0)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Akselerasi Protokol Native Muse (Noise_XX)")
+                                Text(
+                                    "Kirim chat & sinkron kuota langsung via HTTPS/Noise WebSocket. Fallback otomatis ke Warm WebView jika CVM butuh attestasi.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = protocolAccelEnabled,
+                                onCheckedChange = { settingsViewModel.setProtocolAccelEnabled(it) }
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Auto-Approve Izin Alat Aman")
+                                Text(
+                                    "Menyetujui otomatis izin baca/pencarian aman; tetap memblokir hapus file, logout, pembayaran, dan password.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = autoApproveSafeEnabled,
+                                onCheckedChange = { settingsViewModel.setAutoApproveSafeEnabled(it) }
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenProxyPools,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.Router, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Kelola Router Proxy Pool & Tes Exit IP")
+                        }
+                    }
+                }
+            }
+
             // 1. Keep-Alive & Warm Pool
             item(key = "engine_controls") {
                 Card(modifier = Modifier.fillMaxWidth()) {
