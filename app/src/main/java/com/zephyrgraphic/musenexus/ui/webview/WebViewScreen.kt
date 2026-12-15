@@ -19,8 +19,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -113,6 +118,8 @@ fun WebViewScreen(
     }
 
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
     val warmIds by warmPool.warmAccountIds.collectAsState()
     var progress by remember { mutableFloatStateOf(0f) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -249,6 +256,19 @@ fun WebViewScreen(
         }
     }
 
+    // Keep focused web input visible when soft keyboard opens/resizes (100vh fallback)
+    LaunchedEffect(imeBottomPx, containerRef) {
+        if (imeBottomPx > 0) {
+            val webView = containerRef?.getChildAt(0) as? android.webkit.WebView
+            webView?.postDelayed({
+                webView.evaluateJavascript(
+                    "(function(){var el=document.activeElement;if(el&&el!==document.body&&el.scrollIntoView){el.scrollIntoView({block:'nearest',inline:'nearest'});}})();",
+                    null
+                )
+            }, 120L)
+        }
+    }
+
     Scaffold(
         topBar = {
             Column {
@@ -367,7 +387,13 @@ fun WebViewScreen(
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+        ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx -> FrameLayout(ctx).also { containerRef = it } },

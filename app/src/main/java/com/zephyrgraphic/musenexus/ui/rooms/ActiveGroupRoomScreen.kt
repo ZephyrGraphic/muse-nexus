@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -197,7 +198,13 @@ fun ActiveGroupRoomScreen(
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+        ) {
             // 1. Live Orchestrator Status & Control Bar
             if (isThisRoomRunning) {
                 Surface(
@@ -331,12 +338,10 @@ fun ActiveGroupRoomScreen(
 
             HorizontalDivider()
 
-            // 6. Quick Actions & @Mention Bar + Message Composer (keyboard-aware imePadding)
+            // 6. Quick Actions & @Mention Bar + Message Composer (root handles ime + nav insets)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .imePadding()
-                    .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
