@@ -3,41 +3,52 @@ package com.zephyrgraphic.musenexus.ui.accounts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,148 +61,111 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zephyrgraphic.musenexus.data.local.AccountEntity
+import com.zephyrgraphic.musenexus.data.webview.ProxyInput
+import com.zephyrgraphic.musenexus.engine.AccountRuntimeState
+import com.zephyrgraphic.musenexus.engine.RuntimeStatus
+import com.zephyrgraphic.musenexus.ui.theme.accountColorFor
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+private enum class DashboardFilter(val label: String) {
+    ALL("Semua"),
+    ONLINE("Online"),
+    ACTIVE_WARM("Warm / Aktif"),
+    ISSUES("Bermasalah")
+}
+
+/**
+ * Live Command-Center Dashboard (v2.0):
+ * Shows real-time runtime telemetry per account, Warm-Pool RAM utilization,
+ * active group participation, 1-tap Health Sweep, and Wake/Hibernate controls.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     viewModel: AccountViewModel,
+    activeRoomCount: Int,
     onOpenAccount: (AccountEntity) -> Unit,
-    onOpenGroupChat: () -> Unit
+    onOpenGroupRooms: () -> Unit,
+    onInspectAccount: (AccountEntity) -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    val runtimeStates by viewModel.runtimeStates.collectAsState()
+    val warmIds by viewModel.warmAccountIds.collectAsState()
+    val isSweeping by viewModel.isSweeping.collectAsState()
+    val keepAliveRunning by viewModel.keepAliveRunning.collectAsState()
+
+    var searchQuery by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(DashboardFilter.ALL) }
     var showAddDialog by remember { mutableStateOf(false) }
     var accountToDelete by remember { mutableStateOf<AccountEntity?>(null) }
     var accountToRename by remember { mutableStateOf<AccountEntity?>(null) }
     var accountToLogout by remember { mutableStateOf<AccountEntity?>(null) }
-    var accountToProxy by remember { mutableStateOf<AccountEntity?>(null) }
-    var showLockSettings by remember { mutableStateOf(false) }
-    var showThemeSettings by remember { mutableStateOf(false) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
-    var importMessage by remember { mutableStateOf<String?>(null) }
-    val settingsViewModel: com.zephyrgraphic.musenexus.ui.lock.SettingsViewModel =
-        androidx.hilt.navigation.compose.hiltViewModel()
-    val biometricEnabled by settingsViewModel.biometricLockEnabled.collectAsState()
-    val themeMode by settingsViewModel.themeMode.collectAsState()
-    val dynamicColor by settingsViewModel.dynamicColor.collectAsState()
-    val bgCheckEnabled by settingsViewModel.bgCheckEnabled.collectAsState()
-    var showExportPassDialog by remember { mutableStateOf(false) }
-    var showImportPassDialog by remember { mutableStateOf(false) }
-    var pendingExportPass by remember { mutableStateOf("") }
-    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var accountToConfig by remember { mutableStateOf<AccountEntity?>(null) }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val exportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(viewModel.exportJson().toByteArray(Charsets.UTF_8))
-                }
+    val onlineCount = state.accounts.count { acc ->
+        val rt = runtimeStates[acc.id]
+        acc.isLoggedIn && rt?.status != RuntimeStatus.SESSION_EXPIRED
+    }
+    val generatingCount = state.accounts.count { acc ->
+        val st = runtimeStates[acc.id]?.status
+        st == RuntimeStatus.STREAMING || st == RuntimeStatus.THINKING || st == RuntimeStatus.IN_GROUP_TURN
+    }
+
+    val filtered = remember(state.accounts, runtimeStates, warmIds, searchQuery, filter) {
+        state.accounts.filter { account ->
+            val rt = runtimeStates[account.id]
+            val matchesSearch = searchQuery.isBlank() ||
+                account.displayName.contains(searchQuery, ignoreCase = true) ||
+                (account.email?.contains(searchQuery, ignoreCase = true) == true) ||
+                (account.defaultRole?.contains(searchQuery, ignoreCase = true) == true)
+            val matchesFilter = when (filter) {
+                DashboardFilter.ALL -> true
+                DashboardFilter.ONLINE -> account.isLoggedIn && rt?.status != RuntimeStatus.SESSION_EXPIRED
+                DashboardFilter.ACTIVE_WARM -> account.id in warmIds ||
+                    rt?.status == RuntimeStatus.STREAMING ||
+                    rt?.status == RuntimeStatus.IN_GROUP_TURN
+                DashboardFilter.ISSUES -> !account.isLoggedIn ||
+                    rt?.status == RuntimeStatus.SESSION_EXPIRED ||
+                    rt?.status == RuntimeStatus.RATE_LIMITED ||
+                    rt?.status == RuntimeStatus.ERROR ||
+                    !account.lastError.isNullOrBlank()
             }
-        }
-    }
-    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                val text = context.contentResolver.openInputStream(uri)
-                    ?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
-                viewModel.importAccounts(text) { added ->
-                    importMessage = "Impor selesai: $added akun ditambahkan."
-                }
-            }.onFailure { importMessage = "Impor gagal: file tidak bisa dibaca." }
-        }
-    }
-    // AF-06 encrypted .muse export/import launchers.
-    val exportMuseLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { uri ->
-        if (uri != null && pendingExportPass.isNotEmpty()) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(viewModel.exportEncrypted(pendingExportPass))
-                }
-                importMessage = "Ekspor terenkripsi (.muse) selesai."
-            }.onFailure { importMessage = "Ekspor terenkripsi gagal: ${it.message}" }
-            pendingExportPass = ""
-        }
-    }
-    val importMuseLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                pendingImportBytes = context.contentResolver.openInputStream(uri)?.readBytes()
-                if (pendingImportBytes != null) showImportPassDialog = true
-                else importMessage = "Impor gagal: file tidak bisa dibaca."
-            }.onFailure { importMessage = "Impor gagal: file tidak bisa dibaca." }
+            matchesSearch && matchesFilter
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Muse Nexus") },
+                title = {
+                    Column {
+                        Text("Muse Nexus")
+                        Text(
+                            text = if (keepAliveRunning) "Keep-Alive 24/7 aktif" else "Standby",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (keepAliveRunning) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 actions = {
-                    IconButton(onClick = { showLockSettings = true }) {
-                        Icon(Icons.Filled.Lock, contentDescription = "Pengaturan kunci aplikasi")
-                    }
-                    IconButton(onClick = onOpenGroupChat) {
-                        Icon(Icons.Filled.Groups, contentDescription = "Group Chat")
-                    }
-                    Box {
-                        IconButton(onClick = { showOverflowMenu = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Menu lainnya")
-                        }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Tema & Tampilan") },
-                                onClick = { showOverflowMenu = false; showThemeSettings = true }
+                    IconButton(
+                        onClick = { viewModel.runHealthSweep() },
+                        enabled = !isSweeping && state.accounts.isNotEmpty()
+                    ) {
+                        if (isSweeping) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
                             )
-                            DropdownMenuItem(
-                                text = { Text("Ekspor Konfigurasi (JSON)") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    exportLauncher.launch("muse-nexus-accounts.json")
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Impor Konfigurasi") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    importLauncher.launch(arrayOf("application/json", "text/plain"))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Ekspor Terenkripsi (.muse)") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showExportPassDialog = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Impor Terenkripsi (.muse)") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    importMuseLauncher.launch(arrayOf("*/*"))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text("Cek Sesi Berkala (6 jam): ${if (bgCheckEnabled) "Aktif" else "Nonaktif"}")
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    settingsViewModel.setBgCheckEnabled(!bgCheckEnabled)
-                                }
-                            )
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Cek semua akun")
                         }
                     }
                 }
@@ -225,59 +199,118 @@ fun DashboardScreen(
                     )
                 }
                 Text(
-                    "Belum ada akun",
+                    "Belum ada akun Muse",
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.padding(top = 16.dp)
                 )
                 Text(
-                    "Tambah akun Muse.ai pertamamu — setiap akun punya sesi yang terisolasi penuh.",
+                    "Tambah minimal 2 akun Muse.ai untuk memantau status aktif dan menghubungkannya di ruang Group Chat A2A.",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
                 )
-                Button(onClick = { showAddDialog = true }) { Text("Tambah Akun") }
+                Button(onClick = { showAddDialog = true }) { Text("Tambah Akun Pertama") }
             }
         } else {
-            var searchQuery by remember { mutableStateOf("") }
-            val filtered = state.accounts.filter { account ->
-                searchQuery.isBlank() ||
-                    account.displayName.contains(searchQuery, ignoreCase = true) ||
-                    (account.email?.contains(searchQuery, ignoreCase = true) == true)
-            }
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "${state.accounts.size} akun • ${state.accounts.count { it.isLoggedIn }} online",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            label = { Text("Cari akun") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            singleLine = true,
+                item(key = "command_header") {
+                    CommandSummaryHeader(
+                        onlineCount = onlineCount,
+                        totalCount = state.accounts.size,
+                        generatingCount = generatingCount,
+                        warmCount = warmIds.size,
+                        maxWarmSlots = viewModel.warmPool.maxSlots,
+                        activeRoomCount = activeRoomCount,
+                        isSweeping = isSweeping,
+                        onSweep = { viewModel.runHealthSweep() },
+                        onOpenGroups = onOpenGroupRooms
+                    )
+                }
+
+                state.lastSweepBanner?.let { banner ->
+                    item(key = "sweep_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = banner,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { viewModel.clearSweepBanner() }) {
+                                    Text("Tutup")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "filters_and_search") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(DashboardFilter.entries) { option ->
+                                FilterChip(
+                                    selected = filter == option,
+                                    onClick = { filter = option },
+                                    label = { Text(option.label) }
+                                )
+                            }
+                        }
+                        if (state.accounts.size > 2) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                label = { Text("Cari nama, email, atau peran") },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    item(key = "empty_filter") {
+                        Text(
+                            text = "Tidak ada akun yang cocok dengan filter saat ini.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
                         )
                     }
                 }
-                if (filtered.isEmpty()) {
-                    item { Text("Tidak ada akun yang cocok dengan \"$searchQuery\".") }
-                }
+
                 items(filtered, key = { it.id }) { account ->
-                    AccountCard(
+                    val rt = runtimeStates[account.id]
+                    val isWarm = account.id in warmIds
+                    LiveAccountCard(
                         account = account,
-                        onClick = {
+                        runtime = rt,
+                        isWarm = isWarm,
+                        onOpen = {
                             viewModel.switchAccount(account.id)
                             onOpenAccount(account)
                         },
-                        onDelete = { accountToDelete = account },
+                        onToggleWarm = {
+                            if (isWarm) viewModel.hibernateAccount(account.id)
+                            else viewModel.wakeAccount(account)
+                        },
+                        onInspect = { onInspectAccount(account) },
+                        onConfig = { accountToConfig = account },
                         onRename = { accountToRename = account },
                         onLogout = { accountToLogout = account },
-                        onProxy = { accountToProxy = account }
+                        onDelete = { accountToDelete = account }
                     )
                 }
             }
@@ -287,108 +320,9 @@ fun DashboardScreen(
     if (showAddDialog) {
         AddAccountDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { name ->
-                viewModel.addAccount(name)
+            onConfirm = { name, role ->
+                viewModel.addAccount(name, role)
                 showAddDialog = false
-            }
-        )
-    }
-
-    if (showLockSettings) {
-        AlertDialog(
-            onDismissRequest = { showLockSettings = false },
-            title = { Text("Kunci Aplikasi") },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Kunci biometrik / PIN perangkat", modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = biometricEnabled,
-                        onCheckedChange = { settingsViewModel.setBiometricLockEnabled(it) }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLockSettings = false }) { Text("Tutup") }
-            }
-        )
-    }
-
-    if (showThemeSettings) {
-        AlertDialog(
-            onDismissRequest = { showThemeSettings = false },
-            title = { Text("Tema & Tampilan") },
-            text = {
-                Column {
-                    listOf(0 to "Ikuti sistem", 1 to "Terang", 2 to "Gelap").forEach { (mode, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = themeMode == mode,
-                                onClick = { settingsViewModel.setThemeMode(mode) }
-                            )
-                            Text(label)
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Warna dinamis (Material You)", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = dynamicColor,
-                            onCheckedChange = { settingsViewModel.setDynamicColor(it) }
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showThemeSettings = false }) { Text("Tutup") }
-            }
-        )
-    }
-
-    importMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = { importMessage = null },
-            title = { Text("Impor Konfigurasi") },
-            text = { Text(message) },
-            confirmButton = {
-                TextButton(onClick = { importMessage = null }) { Text("OK") }
-            }
-        )
-    }
-
-    if (showExportPassDialog) {
-        PassphraseDialog(
-            title = "Ekspor Terenkripsi (.muse)",
-            confirmLabel = "Lanjut Ekspor",
-            requireConfirm = true,
-            onDismiss = { showExportPassDialog = false },
-            onConfirm = { passphrase ->
-                pendingExportPass = passphrase
-                showExportPassDialog = false
-                exportMuseLauncher.launch("muse-nexus-backup.muse")
-            }
-        )
-    }
-
-    if (showImportPassDialog) {
-        PassphraseDialog(
-            title = "Impor Terenkripsi (.muse)",
-            confirmLabel = "Buka & Impor",
-            requireConfirm = false,
-            onDismiss = { showImportPassDialog = false; pendingImportBytes = null },
-            onConfirm = { passphrase ->
-                val bytes = pendingImportBytes
-                showImportPassDialog = false
-                pendingImportBytes = null
-                if (bytes != null) {
-                    viewModel.importEncrypted(
-                        bytes, passphrase,
-                        onDone = { added ->
-                            importMessage = "Impor terenkripsi selesai: $added akun ditambahkan."
-                        },
-                        onError = { error ->
-                            importMessage = "Impor terenkripsi gagal: $error"
-                        }
-                    )
-                }
             }
         )
     }
@@ -399,9 +333,8 @@ fun DashboardScreen(
             title = { Text("Logout dari akun ini?") },
             text = {
                 Text(
-                    "Sesi \"${account.displayName}\" akan dihapus dari perangkat " +
-                        "(cookie & penyimpanan profil dibersihkan). Akunnya tetap ada; " +
-                        "kamu perlu login lagi saat membukanya."
+                    "Sesi \"${account.displayName}\" dan WebView aktifnya akan dihentikan lalu dibersihkan. " +
+                        "Akun tetap tersimpan di daftar."
                 )
             },
             confirmButton = {
@@ -416,18 +349,13 @@ fun DashboardScreen(
         )
     }
 
-    accountToProxy?.let { account ->
-        ProxyDialog(
+    accountToConfig?.let { account ->
+        AccountSettingsDialog(
             account = account,
-            onDismiss = { accountToProxy = null },
-            onSave = { host, port ->
-                viewModel.setProxy(account, host, port)
-                accountToProxy = null
-            },
-            onClear = {
-                viewModel.setProxy(account, null, null)
-                accountToProxy = null
-            },
+            onDismiss = { accountToConfig = null },
+            onSaveProxy = { host, port -> viewModel.setProxy(account, host, port) },
+            onClearProxy = { viewModel.setProxy(account, null, null) },
+            onSaveRole = { role -> viewModel.setDefaultRole(account, role) },
             onNotifyChange = { enabled -> viewModel.setNotifyEnabled(account, enabled) }
         )
     }
@@ -447,7 +375,7 @@ fun DashboardScreen(
         AlertDialog(
             onDismissRequest = { accountToDelete = null },
             title = { Text("Hapus akun?") },
-            text = { Text("\"${account.displayName}\" dan data sesi profilnya akan dihapus.") },
+            text = { Text("\"${account.displayName}\" dan seluruh sesi profilnya akan dihapus permanen.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteAccount(account)
@@ -462,100 +390,320 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun AccountCard(
-    account: AccountEntity,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
-    onRename: () -> Unit,
-    onLogout: () -> Unit,
-    onProxy: () -> Unit
+private fun CommandSummaryHeader(
+    onlineCount: Int,
+    totalCount: Int,
+    generatingCount: Int,
+    warmCount: Int,
+    maxWarmSlots: Int,
+    activeRoomCount: Int,
+    isSweeping: Boolean,
+    onSweep: () -> Unit,
+    onOpenGroups: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Box(
-                    modifier = Modifier.size(48.dp).background(
-                        com.zephyrgraphic.musenexus.ui.theme.accountColorFor(account.displayName),
-                        CircleShape
-                    ),
-                    contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                MetricTile("Online", "$onlineCount/$totalCount", Modifier.weight(1f))
+                MetricTile("Aktif", "$generatingCount", Modifier.weight(1f))
+                MetricTile("Warm RAM", "$warmCount/$maxWarmSlots", Modifier.weight(1f))
+                MetricTile("Grup", "$activeRoomCount", Modifier.weight(1f))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onSweep,
+                    enabled = !isSweeping,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        account.displayName.trim().firstOrNull()?.uppercase() ?: "?",
-                        color = androidx.compose.ui.graphics.Color.White,
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isSweeping) "Mengecek…" else "Health Sweep", maxLines = 1)
                 }
-                Box(
-                    modifier = Modifier.size(14.dp).background(
-                        if (account.isLoggedIn) androidx.compose.ui.graphics.Color(0xFF2E7D32)
-                        else MaterialTheme.colorScheme.outline,
-                        CircleShape
-                    )
-                )
-            }
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(account.displayName, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = account.email ?: if (account.isLoggedIn) "Logged in" else "Belum login",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    text = if (account.isLoggedIn) "● Online" else "○ Offline",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                account.quotaInfo?.let { quota ->
-                    Text(
-                        text = "Kuota: $quota",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                Button(
+                    onClick = onOpenGroups,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Grup A2A", maxLines = 1)
                 }
-                if (account.proxyHost != null && account.proxyPort != null) {
-                    Text(
-                        text = "Proxy: ${account.proxyHost}:${account.proxyPort}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            TextButton(onClick = onClick) { Text("Switch") }
-            if (account.isLoggedIn) {
-                IconButton(onClick = onLogout) {
-                    Icon(Icons.Filled.Logout, contentDescription = "Logout akun")
-                }
-            }
-            IconButton(onClick = onProxy) {
-                Icon(Icons.Filled.VpnKey, contentDescription = "Atur proxy akun")
-            }
-            IconButton(onClick = onRename) {
-                Icon(Icons.Filled.Edit, contentDescription = "Ganti nama akun")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Hapus akun")
             }
         }
     }
 }
 
 @Composable
-fun AddAccountDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun LiveAccountCard(
+    account: AccountEntity,
+    runtime: AccountRuntimeState?,
+    isWarm: Boolean,
+    onOpen: () -> Unit,
+    onToggleWarm: () -> Unit,
+    onInspect: () -> Unit,
+    onConfig: () -> Unit,
+    onRename: () -> Unit,
+    onLogout: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val effectiveStatus = when {
+        runtime != null && runtime.status != RuntimeStatus.OFFLINE -> runtime.status
+        account.isLoggedIn -> RuntimeStatus.ONLINE_IDLE
+        else -> RuntimeStatus.OFFLINE
+    }
+    val statusColor = when (effectiveStatus) {
+        RuntimeStatus.ONLINE_IDLE -> Color(0xFF2E7D32)
+        RuntimeStatus.STREAMING, RuntimeStatus.THINKING, RuntimeStatus.IN_GROUP_TURN, RuntimeStatus.WARM_LOADING ->
+            Color(0xFFEF6C00)
+        RuntimeStatus.RATE_LIMITED, RuntimeStatus.SESSION_EXPIRED, RuntimeStatus.ERROR ->
+            MaterialTheme.colorScheme.error
+        RuntimeStatus.OFFLINE -> MaterialTheme.colorScheme.outline
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Box(
+                        modifier = Modifier.size(46.dp).background(
+                            accountColorFor(account.displayName), CircleShape
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            account.displayName.trim().firstOrNull()?.uppercase() ?: "?",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.size(14.dp).background(statusColor, CircleShape)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = account.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isWarm) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = if (isWarm) "WARM" else "COLD",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isWarm) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = buildString {
+                            append("● ").append(effectiveStatus.label)
+                            runtime?.activeRoomName?.let { append(" • ").append(it) }
+                            runtime?.lastPingMs?.let { append(" • ").append(it).append("ms") }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = account.email ?: if (account.isLoggedIn) "Sesi aktif" else "Belum login — ketuk untuk masuk",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Opsi akun")
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Peran, Proxy & Notif") },
+                            leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                            onClick = { menuExpanded = false; onConfig() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Kalibrasi / Live Inspector") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                            onClick = { menuExpanded = false; onInspect() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ganti Nama") },
+                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                            onClick = { menuExpanded = false; onRename() }
+                        )
+                        if (account.isLoggedIn) {
+                            DropdownMenuItem(
+                                text = { Text("Logout Sesi") },
+                                leadingIcon = { Icon(Icons.Filled.Logout, contentDescription = null) },
+                                onClick = { menuExpanded = false; onLogout() }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Hapus Akun") },
+                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                            onClick = { menuExpanded = false; onDelete() }
+                        )
+                    }
+                }
+            }
+
+            if (!runtime?.liveSnippet.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = runtime?.liveSnippet.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+
+            val metaParts = buildList {
+                account.defaultRole?.takeIf { it.isNotBlank() }?.let { add("Peran: $it") }
+                account.quotaInfo?.takeIf { it.isNotBlank() }?.let { add("Kuota: $it") }
+                if (account.proxyHost != null && account.proxyPort != null) {
+                    add("Proxy: ${account.proxyHost}:${account.proxyPort}")
+                }
+                if (account.lastHealthCheckAt > 0L) {
+                    add("Cek: ${formatShortTime(account.lastHealthCheckAt)}")
+                }
+            }
+            if (metaParts.isNotEmpty()) {
+                Text(
+                    text = metaParts.joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            val err = runtime?.errorNote ?: account.lastError
+            if (!err.isNullOrBlank()) {
+                Text(
+                    text = "⚠ $err",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onOpen,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (isWarm) "Buka Instan" else "Buka Chat")
+                }
+                OutlinedButton(
+                    onClick = onToggleWarm,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (isWarm) Icons.Filled.PowerSettingsNew else Icons.Filled.Bolt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isWarm) "Hibernate" else "Wake RAM")
+                }
+            }
+        }
+    }
+}
+
+private fun formatShortTime(ts: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
+
+@Composable
+fun AddAccountDialog(onDismiss: () -> Unit, onConfirm: (String, String?) -> Unit) {
     var name by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah Akun") },
+        title = { Text("Tambah Akun Muse") },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Nama akun, mis. Akun Utama") },
-                singleLine = true
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nama akun, mis. Muse Utama") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = role,
+                    onValueChange = { role = it },
+                    label = { Text("Peran default opsional (mis. Reviewer / Coder)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(name) },
+                onClick = { onConfirm(name, role.ifBlank { null }) },
                 enabled = name.isNotBlank()
             ) { Text("Tambah") }
         },
@@ -580,7 +728,8 @@ fun RenameAccountDialog(
                 value = name,
                 onValueChange = { name = it },
                 label = { Text("Nama akun") },
-                singleLine = true
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
@@ -593,37 +742,49 @@ fun RenameAccountDialog(
 }
 
 @Composable
-fun ProxyDialog(
+fun AccountSettingsDialog(
     account: AccountEntity,
     onDismiss: () -> Unit,
-    onSave: (String, Int) -> Unit,
-    onClear: () -> Unit,
+    onSaveProxy: (String, Int) -> Unit,
+    onClearProxy: () -> Unit,
+    onSaveRole: (String?) -> Unit,
     onNotifyChange: (Boolean) -> Unit
 ) {
+    var role by remember(account.id) { mutableStateOf(account.defaultRole ?: "") }
     var host by remember(account.id) { mutableStateOf(account.proxyHost ?: "") }
     var port by remember(account.id) { mutableStateOf(account.proxyPort?.toString() ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     var notify by remember(account.id) { mutableStateOf(account.notifyEnabled) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pengaturan Akun — ${account.displayName}") },
+        title = { Text("Pengaturan — ${account.displayName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Notifikasi untuk agen ini", modifier = Modifier.weight(1f))
+                    Text("Notifikasi untuk akun ini", modifier = Modifier.weight(1f))
                     Switch(
                         checked = notify,
                         onCheckedChange = { notify = it; onNotifyChange(it) }
                     )
                 }
+                OutlinedTextField(
+                    value = role,
+                    onValueChange = { role = it },
+                    label = { Text("Peran default di grup (opsional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    "Proxy diterapkan saat akun ini dibuka (ProxyController Android " +
-                        "bersifat global per aplikasi, jadi proxy akun yang sedang aktif yang berlaku)."
+                    "Proxy (otomatis diserialisasi di grup jika antar akun berbeda proxy):",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it },
-                    label = { Text("Host (mis. 103.152.1.20)") },
+                    label = { Text("Host proxy (opsional, mis. 103.152.1.20)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -634,80 +795,33 @@ fun ProxyDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                when (val r = com.zephyrgraphic.musenexus.data.webview.ProxyInput.parse(host, port)) {
-                    is com.zephyrgraphic.musenexus.data.webview.ProxyInput.Result.Valid ->
-                        onSave(r.host, r.port)
-                    is com.zephyrgraphic.musenexus.data.webview.ProxyInput.Result.Invalid ->
-                        error = r.reason
+                onSaveRole(role.trim().ifEmpty { null })
+                if (host.isBlank() && port.isBlank()) {
+                    if (account.proxyHost != null) onClearProxy()
+                    onDismiss()
+                } else {
+                    when (val r = ProxyInput.parse(host, port)) {
+                        is ProxyInput.Result.Valid -> {
+                            onSaveProxy(r.host, r.port)
+                            onDismiss()
+                        }
+                        is ProxyInput.Result.Invalid -> error = r.reason
+                    }
                 }
             }) { Text("Simpan") }
         },
         dismissButton = {
             Row {
                 if (account.proxyHost != null) {
-                    TextButton(onClick = onClear) { Text("Hapus Proxy") }
+                    TextButton(onClick = { onClearProxy(); onDismiss() }) { Text("Hapus Proxy") }
                 }
                 TextButton(onClick = onDismiss) { Text("Batal") }
             }
-        }
-    )
-}
-
-@Composable
-fun PassphraseDialog(
-    title: String,
-    confirmLabel: String,
-    requireConfirm: Boolean,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    var passphrase by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("File hanya berisi metadata akun (nama + email) — sesi/cookie tidak pernah diekspor.")
-                OutlinedTextField(
-                    value = passphrase,
-                    onValueChange = { passphrase = it },
-                    label = { Text("Kata sandi (min. 6 karakter)") },
-                    singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (requireConfirm) {
-                    OutlinedTextField(
-                        value = confirmation,
-                        onValueChange = { confirmation = it },
-                        label = { Text("Ulangi kata sandi") },
-                        singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                when {
-                    passphrase.length < 6 -> error = "Kata sandi minimal 6 karakter"
-                    requireConfirm && confirmation != passphrase ->
-                        error = "Pengulangan kata sandi tidak sama"
-                    else -> onConfirm(passphrase)
-                }
-            }) { Text(confirmLabel) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
         }
     )
 }

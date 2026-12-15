@@ -25,11 +25,27 @@ class AccountRepository @Inject constructor(
 
     suspend fun updateLastUrl(id: String, url: String?) = dao.updateLastUrl(id, url)
 
-    suspend fun checkLoginStatus(account: AccountEntity): Boolean {
-        val loggedIn = ProfileManager.isLoggedIn(account.profileId)
+    suspend fun getAllAccountsOnce(): List<AccountEntity> = dao.getAllAccountsOnce()
+
+    suspend fun checkLoginStatus(
+        account: AccountEntity,
+        cookieMarkers: List<String>? = null,
+        baseUrl: String = ProfileManager.MUSE_URL
+    ): Boolean {
+        val loggedIn = ProfileManager.isLoggedIn(
+            profileId = account.profileId,
+            baseUrl = baseUrl,
+            customMarkers = cookieMarkers
+        )
         if (loggedIn != account.isLoggedIn) dao.updateLoginStatus(account.id, loggedIn)
         return loggedIn
     }
+
+    suspend fun updateDefaultRole(id: String, role: String?) =
+        dao.updateDefaultRole(id, role?.trim()?.ifEmpty { null })
+
+    suspend fun updateHealthCheck(id: String, checkedAt: Long, error: String?) =
+        dao.updateHealthCheck(id, checkedAt, error)
 
     suspend fun updateEmail(id: String, email: String?) = dao.updateEmail(id, email)
 

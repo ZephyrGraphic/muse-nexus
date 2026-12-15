@@ -29,5 +29,11 @@ data class AccountEntity(
     val proxyHost: String? = null,
     val proxyPort: Int? = null,
     /** Per-agent notification switch (F-12 refinement, Haikal 2026-12-06). */
-    val notifyEnabled: Boolean = true
+    val notifyEnabled: Boolean = true,
+    /** Optional default persona/role prompt used when adding this account to a group room (v2.0). */
+    val defaultRole: String? = null,
+    /** Timestamp of the latest health sweep / session probe (v2.0). */
+    val lastHealthCheckAt: Long = 0L,
+    /** Last recorded runtime/rate-limit/session error note (v2.0). */
+    val lastError: String? = null
 )

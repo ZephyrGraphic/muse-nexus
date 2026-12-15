@@ -42,6 +42,12 @@ interface AccountDao {
     @Query("UPDATE accounts SET notifyEnabled = :enabled WHERE id = :id")
     suspend fun updateNotifyEnabled(id: String, enabled: Boolean)
 
+    @Query("UPDATE accounts SET defaultRole = :role WHERE id = :id")
+    suspend fun updateDefaultRole(id: String, role: String?)
+
+    @Query("UPDATE accounts SET lastHealthCheckAt = :checkedAt, lastError = :error WHERE id = :id")
+    suspend fun updateHealthCheck(id: String, checkedAt: Long, error: String?)
+
     @Query("SELECT * FROM accounts ORDER BY lastUsedTimestamp DESC")
     suspend fun getAllAccountsOnce(): List<AccountEntity>
 

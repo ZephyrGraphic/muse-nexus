@@ -30,15 +30,19 @@ object ProfileManager {
         WebViewCompat.setProfile(webView, profileId)
     }
 
-    /** True when the profile that owns [profileId] holds a session-like cookie for muse.ai. */
-    fun isLoggedIn(profileId: String): Boolean {
-        val cookies: String? = if (isMultiProfileSupported()) {
-            ProfileStore.getInstance().getProfile(profileId)?.cookieManager?.getCookie(MUSE_URL)
-        } else {
-            CookieManager.getInstance().getCookie(MUSE_URL)
-        }
-        return SessionCookieChecker.containsSessionMarker(cookies)
+    /** True when the profile that owns [profileId] holds a session-like cookie for [baseUrl]. */
+    fun isLoggedIn(
+        profileId: String,
+        baseUrl: String = MUSE_URL,
+        customMarkers: List<String>? = null
+    ): Boolean {
+        val cookies = cookiesFor(profileId, baseUrl)
+        return SessionCookieChecker.containsSessionMarker(cookies, customMarkers)
     }
+
+    /** Privacy-safe cookie names only (no values) for Live Calibration Inspector. */
+    fun cookieNamesFor(profileId: String, url: String = MUSE_URL): List<String> =
+        CalibrationConfig.extractCookieNames(cookiesFor(profileId, url))
 
     /** Raw Cookie header for [url] from this profile's own cookie store (used for downloads). */
     fun cookiesFor(profileId: String, url: String): String? {

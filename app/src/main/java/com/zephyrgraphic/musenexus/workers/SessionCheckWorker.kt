@@ -9,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.zephyrgraphic.musenexus.data.local.AppDatabase
 import com.zephyrgraphic.musenexus.data.notify.NotificationHelper
+import com.zephyrgraphic.musenexus.data.webview.CalibrationConfig
 import com.zephyrgraphic.musenexus.data.webview.ProfileManager
 import com.zephyrgraphic.musenexus.di.AppModule
 import java.util.concurrent.TimeUnit
@@ -31,10 +32,16 @@ class SessionCheckWorker(context: Context, params: WorkerParameters) :
             applicationContext, AppDatabase::class.java, "muse_nexus.db"
         ).addMigrations(*AppModule.ALL_MIGRATIONS).build()
         try {
+            val prefs = applicationContext.getSharedPreferences("muse_nexus_calibration", Context.MODE_PRIVATE)
+            val calibration = CalibrationConfig.fromJson(prefs.getString("calibration_config_json", null))
             val dao = db.accountDao()
             for (account in dao.getAllAccountsOnce()) {
                 val nowLoggedIn = try {
-                    ProfileManager.isLoggedIn(account.profileId)
+                    ProfileManager.isLoggedIn(
+                        profileId = account.profileId,
+                        baseUrl = calibration.baseUrl,
+                        customMarkers = calibration.sessionCookieMarkers
+                    )
                 } catch (_: Exception) {
                     null // profile store unreadable in background: skip, don't guess
                 } ?: continue

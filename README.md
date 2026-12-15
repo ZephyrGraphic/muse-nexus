@@ -1,63 +1,50 @@
-# Muse Nexus — Multi-Account AI Agent Orchestrator
+# Muse Nexus v2.0 — Multi-Account AI Agent Orchestrator
 
-Satu aplikasi Android native gratis untuk mengelola, mengisolasi, dan mengorkestrasi beberapa akun **Muse.ai** secara bersamaan — tanpa login-logout berulang, tanpa langganan, tanpa server berbayar.
+Aplikasi Android native (**Kotlin + Jetpack Compose + Material 3**) untuk mengelola banyak akun **Muse.ai**, memantau dashboard status aktif secara *real-time*, dan menghubungkan beberapa akun agar dapat saling berkomunikasi di ruang chat grup (A2A) — 100% lokal, tanpa server berbayar, tanpa telemetri.
 
-Dibangun dengan **Kotlin, Jetpack Compose, dan Gradle**, dan di-build sepenuhnya melalui **GitHub Actions (free tier)**.
+## Fitur Utama v2.0 (`v2-engine`)
 
-## Fitur Inti (MVP)
+### 1. Hybrid Warm-WebView Pool & Live Calibration Inspector
+- **Isolasi Sesi Penuh (`MULTI_PROFILE`):** setiap akun Muse.ai berjalan di profil WebView terpisah (`ProfileStore.getOrCreateProfile()`), menjaga cookie, `localStorage`, dan `IndexedDB` tetap terisolasi.
+- **Warm-WebView Pool (2–4 slot RAM):** 2 hingga 4 akun aktif dijaga tetap *warm* di memori dengan *LRU eviction* aman sehingga pindah akun instan tanpa reload.
+- **JS Network/SSE & `MutationObserver` Bridge (`MuseJsBridge`):** hook `window.fetch`, `EventSource`, History API (menangkap `threadUrl` SPA), serta `MutationObserver` untuk menangkap balasan streaming dan sinyal rate-limit secara *real-time*.
+- **Built-in Live Calibration Inspector:** pindai nama cookie, kandidat selector input/tombol/pesan, dan log endpoint `fetch`/SSE langsung dari halaman live Muse.ai di HP, lalu simpan & terapkan langsung tanpa rebuild APK.
 
-| ID | Fitur | Prioritas |
-|---|---|---|
-| F-01 | Manajemen Akun Muse.ai — tambah, edit, hapus akun, tiap akun profil WebView terisolasi | P0 |
-| F-02 | Isolasi Sesi via `MULTI_PROFILE` — `ProfileStore.getOrCreateProfile()`, cookie/localStorage/IndexedDB terpisah total per akun | P0 |
-| F-03 | Deteksi Login Otomatis — cek `CookieManager` per profil | P0 |
-| F-04 | Quick Switcher — pindah akun < 1 detik | P0 |
-| F-05 | WebView Full-Screen dengan immersive mode | P0 |
-| F-06 | Penyimpanan Lokal (Room/SQLite) untuk metadata akun | P0 |
+### 2. Live Command-Center Dashboard
+- Ringkasan KPI *live*: akun **Online**, akun **Aktif/Generating**, kapasitas **Warm RAM** (`X/N`), dan jumlah **Grup A2A**.
+- **1-Tap Health Sweep:** cek status sesi seluruh akun memakai marker cookie terkalibrasi + *liveness ping* ke seluruh akun yang sedang *warm*.
+- Filter status (`Semua`, `Online`, `Warm / Aktif`, `Bermasalah`), indikator runtime live (`Siap`, `Memproses`, `Mengetik` + snippet progres, `Aktif di Grup`, `Limit/Kuota`, `Sesi Berakhir`), serta tombol **Wake RAM / Hibernate** per kartu akun.
 
-**P1:** Group Chat Multi-Agent (F-07), Sinkronisasi Kuota (F-08), Ekspor/Impor Konfigurasi JSON (F-09), Tema Dinamis / Material You (F-10).
-**P2 (roadmap):** Proxy per Akun (F-11), Notifikasi Aktivitas (F-12), Widget Home Screen (F-13).
+### 3. Persistent Group Chat Rooms (A2A) & Live WebView Peek
+- Ruang grup persisten disimpan di **Room DB v5** (migrasi non-destruktif **v4 → v5** mempertahankan data akun lama).
+- **4 Mode Orkestrasi** yang dapat diganti kapan saja di dalam room:
+  1. **Roundtable A2A:** akun saling sahut otomatis hingga batas `maxAutoTurns` (1–20) atau sinyal berhenti (`[SELESAI]` / `[PASS]`).
+  2. **@Mention Routing:** panggil akun spesifik (`@NamaAkun` atau `@all`) baik oleh pengguna maupun antar-agen.
+  3. **Review & Revisi:** Akun 1 menyusun draf → Akun 2 mengkritik → Akun 1 merevisi.
+  4. **Broadcast / Pool:** kirim paralel (otomatis *proxy-aware* — diserialisasi jika konfigurasi proxy antar akun berbeda agar IP tidak bocor) atau bagi multi-prompt per baris, dengan semua balasan masuk ke timeline room.
+- **Dedicated `threadUrl` per Anggota + Delta-Only Sync:** tiap anggota menyimpan URL thread Muse.ai khusus room dan hanya menerima delta pesan baru berlabel pengirim (dengan *fallback* sliding window saat thread baru).
+- **Step Approval Gate** opsional, kontrol **Pause / Resume / Stop**, dan **Live WebView Peek / Split-Pane** langsung di dalam ruang chat grup untuk mengintip layar, menyelesaikan CAPTCHA, atau bantuan manual tanpa keluar dari room.
+
+### 4. Always-On Keep-Alive 24/7, Keamanan & Backup
+- **Always-On Persistent Foreground Service** (`NexusKeepAliveService`, `foregroundServiceType="specialUse"` untuk Android 14/15) dengan notifikasi progres *live*, aksi `Jeda/Lanjut`, `Stop Grup`, `Matikan`, plus periodic health sweep dan fallback `WorkManager`.
+- Kunci biometrik / PIN perangkat, proxy per akun, notifikasi per agen, widget home screen, tema dinamis Material You, serta ekspor/impor metadata JSON dan `.muse` terenkripsi **AES-256-GCM**.
 
 ## Tech Stack
 
 | Komponen | Teknologi |
 |---|---|
-| Bahasa / UI | Kotlin, Jetpack Compose + Material 3 |
-| WebView Isolation | AndroidX WebKit (`androidx.webkit:webkit` ≥ 1.12.0, `WebViewFeature.MULTI_PROFILE`) |
-| Database | Room (SQLite) |
-| DI | Hilt |
-| Async | Kotlin Coroutines + Flow |
-| Arsitektur | MVVM + Repository Pattern, Unidirectional Data Flow |
-| Build / CI/CD | Gradle (Kotlin DSL), GitHub Actions |
-| Platform | Android minSdk 24, targetSdk 35 |
+| Bahasa / UI | Kotlin 2.0, Jetpack Compose + Material 3 (4-Tab NavigationBar) |
+| WebView Engine | AndroidX WebKit `1.12.0` (`MULTI_PROFILE`, `ProxyController`) + Warm Pool + JS Bridge |
+| Database | Room `2.6.1` (SQLite v5, migrasi 1→2→3→4→5) |
+| DI & Async | Hilt `2.51.1`, Kotlin Coroutines + StateFlow, WorkManager `2.9.1` |
+| Platform & CI | Android `minSdk 26`, `targetSdk 35`, Gradle KTS, GitHub Actions |
 
-## Prinsip
+## Build & Pengujian
 
-- **Isolasi 100%** — tidak ada cookie leak / session bleed antar profil.
-- **Zero-cost** — tidak ada server, tidak ada database cloud, semua data lokal.
-- **Privasi** — tidak ada kredensial disimpan, tidak ada telemetri, tidak ada analytics.
-- **Performa** — cold start < 2 detik, switching akun < 1 detik, APK < 15 MB.
+GitHub Actions (`.github/workflows/android-build.yml`) otomatis menjalankan `./gradlew testDebugUnitTest` serta mem-build `assembleDebug` & `assembleRelease` pada setiap push ke `main` dan `v2-engine`.
 
 ## Dokumen
 
-- 📄 **PRD lengkap:** [docs/PRD.md](docs/PRD.md) — visi, lingkup F-01…F-13, kebutuhan fungsional & non-fungsional, arsitektur, CI/CD, roadmap, risiko, dan Definition of Done.
-
-## Build
-
-APK debug ter-build otomatis di GitHub Actions pada setiap push ke `main` (`.github/workflows/android-build.yml`), dan tersedia sebagai artifact `muse-nexus-debug`.
-
-Status Fase 0: skeleton proyek (Gradle wrapper, modul `app`, `MainActivity` Compose) adalah langkah berikutnya setelah repo ini — lihat roadmap di PRD §9.
-
-## Referensi Arsitektur
-
-- [`ldjx7/multi-agent-account-manager`](https://github.com/ldjx7/multi-agent-account-manager) — bukti konsep isolasi sesi per-akun dengan WebView `MULTI_PROFILE` (Tauri 2). Muse Nexus menerjemahkan pelajaran arsitekturnya ke Android native Kotlin.
-- AndroidX WebKit `Profile` & `ProfileStore` API.
-
-## Definition of Done (MVP)
-
-- [ ] Pengguna dapat menambah minimal 3 akun Muse.ai yang berbeda
-- [ ] Setiap akun memiliki sesi login yang terisolasi total (tidak saling logout)
-- [ ] Quick Switcher berpindah antar akun dalam < 1 detik
-- [ ] APK ter-build otomatis di GitHub Actions pada setiap push ke `main`
-- [ ] Tidak ada crash selama 30 menit penggunaan intensif
-- [ ] Dokumentasi mencakup cara build dan cara pakai
+- [docs/PRD.md](docs/PRD.md) — spesifikasi awal v1.0
+- [docs/ADVANCED-PRD.md](docs/ADVANCED-PRD.md) — arsitektur lanjutan
+- [docs/TDD.md](docs/TDD.md) — desain teknis awal

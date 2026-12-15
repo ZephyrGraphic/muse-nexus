@@ -12,6 +12,7 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+-keep class com.zephyrgraphic.musenexus.engine.** { *; }
 
 # Compose runtime basics are handled by the default Android rules +
 # Compose compiler; keep app composables' state holders
