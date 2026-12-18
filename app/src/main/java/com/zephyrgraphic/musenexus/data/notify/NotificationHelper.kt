@@ -20,7 +20,10 @@ import com.zephyrgraphic.musenexus.MainActivity
 object NotificationHelper {
 
     const val CHANNEL_ID = "activity_alerts"
+    const val CHANNEL_KEEP_ALIVE = "keep_alive_service"
+    const val ID_KEEP_ALIVE = 1001
     private const val ID_BROADCAST = 1002
+    private const val ID_GROUP_RUN = 1003
 
     /** Stable per-agent notification slot: each account's alerts coexist. */
     fun sessionNotificationId(accountId: String): Int =
@@ -28,13 +31,22 @@ object NotificationHelper {
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val alertChannel = NotificationChannel(
                 CHANNEL_ID,
                 "Aktivitas Akun",
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "Sesi berakhir dan hasil broadcast group chat" }
-            context.getSystemService(NotificationManager::class.java)
-                ?.createNotificationChannel(channel)
+            ).apply { description = "Sesi berakhir dan hasil percakapan group chat" }
+            val keepAliveChannel = NotificationChannel(
+                CHANNEL_KEEP_ALIVE,
+                "Layanan Keep-Alive 24/7",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Menjaga Warm Pool akun Muse dan orkestrator grup tetap aktif di background"
+                setShowBadge(false)
+            }
+            manager.createNotificationChannel(alertChannel)
+            manager.createNotificationChannel(keepAliveChannel)
         }
     }
 
@@ -82,5 +94,16 @@ object NotificationHelper {
             lines.forEach { append("\n").append(it) }
         }
         post(context, ID_BROADCAST, "Broadcast selesai", text)
+    }
+
+    /** Persistent Group Room run summary notification (v2.0). */
+    fun notifyGroupRunFinished(context: Context, roomName: String, participants: List<String>) {
+        if (participants.isEmpty()) return
+        post(
+            context,
+            ID_GROUP_RUN,
+            "Grup selesai — $roomName",
+            "Anggota aktif: ${participants.joinToString(", ")}"
+        )
     }
 }

@@ -12,8 +12,13 @@ package com.zephyrgraphic.musenexus.data.webview
 object SessionCookieChecker {
     private val SESSION_MARKERS = listOf("session", "__Secure-", "auth")
 
-    fun containsSessionMarker(cookies: String?): Boolean {
+    fun containsSessionMarker(cookies: String?): Boolean =
+        containsSessionMarker(cookies, SESSION_MARKERS)
+
+    fun containsSessionMarker(cookies: String?, markers: List<String>?): Boolean {
         if (cookies.isNullOrBlank()) return false
-        return SESSION_MARKERS.any { marker -> cookies.contains(marker, ignoreCase = true) }
+        val effective = markers?.filter { it.isNotBlank() }?.ifEmpty { SESSION_MARKERS }
+            ?: SESSION_MARKERS
+        return effective.any { marker -> cookies.contains(marker, ignoreCase = true) }
     }
 }

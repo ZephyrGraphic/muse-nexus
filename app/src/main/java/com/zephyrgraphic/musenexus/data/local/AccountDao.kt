@@ -42,6 +42,43 @@ interface AccountDao {
     @Query("UPDATE accounts SET notifyEnabled = :enabled WHERE id = :id")
     suspend fun updateNotifyEnabled(id: String, enabled: Boolean)
 
+    @Query("UPDATE accounts SET defaultRole = :role WHERE id = :id")
+    suspend fun updateDefaultRole(id: String, role: String?)
+
+    @Query("UPDATE accounts SET lastHealthCheckAt = :checkedAt, lastError = :error WHERE id = :id")
+    suspend fun updateHealthCheck(id: String, checkedAt: Long, error: String?)
+
+    @Query(
+        "UPDATE accounts SET quotaInfo = :quotaInfo, quotaPercent = :quotaPercent, " +
+            "quotaResetText = :resetText, extraQuotaInfo = :extraQuota, quotaSyncedAt = :syncedAt WHERE id = :id"
+    )
+    suspend fun updateRichQuota(
+        id: String,
+        quotaInfo: String?,
+        quotaPercent: Int?,
+        resetText: String?,
+        extraQuota: String?,
+        syncedAt: Long
+    )
+
+    @Query("UPDATE accounts SET lightweightMode = :enabled WHERE id = :id")
+    suspend fun updateLightweightMode(id: String, enabled: Boolean)
+
+    @Query(
+        "UPDATE accounts SET proxyPoolId = :poolId, proxyUrlOverride = :urlOverride, " +
+            "proxySessionSalt = :sessionSalt WHERE id = :id"
+    )
+    suspend fun updateAdvancedProxy(id: String, poolId: String?, urlOverride: String?, sessionSalt: String?)
+
+    @Query("UPDATE accounts SET proxySessionSalt = :salt WHERE id = :id")
+    suspend fun updateProxySessionSalt(id: String, salt: String)
+
+    @Query("UPDATE accounts SET apiBaseUrl = :baseUrl, apiKey = :apiKey, apiModel = :model WHERE id = :id")
+    suspend fun updateApiConfig(id: String, baseUrl: String?, apiKey: String?, model: String?)
+
+    @Query("UPDATE accounts SET siteUrl = :siteUrl WHERE id = :id")
+    suspend fun updateSiteUrl(id: String, siteUrl: String?)
+
     @Query("SELECT * FROM accounts ORDER BY lastUsedTimestamp DESC")
     suspend fun getAllAccountsOnce(): List<AccountEntity>
 

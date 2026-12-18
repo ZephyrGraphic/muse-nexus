@@ -1,63 +1,30 @@
-# Muse Nexus — Multi-Account AI Agent Orchestrator
+# Muse Nexus v3.0 — Multi-Provider AI Account & A2A Orchestration Command Center
 
-Satu aplikasi Android native gratis untuk mengelola, mengisolasi, dan mengorkestrasi beberapa akun **Muse.ai** secara bersamaan — tanpa login-logout berulang, tanpa langganan, tanpa server berbayar.
+Native Android application built with **Kotlin**, **Jetpack Compose (Material 3 — Obsidian Command-Center)**, **Room (v6)**, **Hilt**, **OkHttp 4**, and **AndroidX WebKit `MULTI_PROFILE`**.
 
-Dibangun dengan **Kotlin, Jetpack Compose, dan Gradle**, dan di-build sepenuhnya melalui **GitHub Actions (free tier)**.
+## Key Capabilities (v3.0.0)
 
-## Fitur Inti (MVP)
+1. **Multi-Provider Support**
+   - **Muse · Meta (`MUSE`):** Full native Kotlin protocol acceleration (`POST /api/auth/check`, Next.js RSC real Quota % + Extra Quota + Reset Countdown sync, Hatch VM lease + `Noise_XX_25519_AESGCM_SHA256` encrypted WebSocket + Protobuf stream framing, safe inline Auto-Approve) with transparent fallback to isolated Warm WebView.
+   - **OpenAI-Compatible API (`OPENAI_API`):** Direct streaming SSE client supporting Gemini (OpenAI-compat), DeepSeek, OpenAI, OpenRouter, Ollama, and custom gateways with live `/models` discovery and true per-account proxy routing.
+   - **Custom Isolated Sites (`CUSTOM_SITE`):** ChatGPT, Claude, Gemini Web, Grok, or any custom URL running in isolated `MULTI_PROFILE` storage with verified host DOM selectors.
 
-| ID | Fitur | Prioritas |
-|---|---|---|
-| F-01 | Manajemen Akun Muse.ai — tambah, edit, hapus akun, tiap akun profil WebView terisolasi | P0 |
-| F-02 | Isolasi Sesi via `MULTI_PROFILE` — `ProfileStore.getOrCreateProfile()`, cookie/localStorage/IndexedDB terpisah total per akun | P0 |
-| F-03 | Deteksi Login Otomatis — cek `CookieManager` per profil | P0 |
-| F-04 | Quick Switcher — pindah akun < 1 detik | P0 |
-| F-05 | WebView Full-Screen dengan immersive mode | P0 |
-| F-06 | Penyimpanan Lokal (Room/SQLite) untuk metadata akun | P0 |
+2. **5-Mode Multi-Account Group Chat Orchestrator**
+   - **Roundtable A2A:** Automatic turn-taking discussion with delta-only context sync and `[SELESAI]` stop detection.
+   - **@Mention Routing:** Route prompts to specific accounts (`@Name` or `@all`), including agent-to-agent mentions.
+   - **Review & Revisi:** Structured Author -> Reviewer -> Author revision chain.
+   - **Broadcast / Pool:** Parallel execution (when proxy-safe / native) or multi-line batch distribution.
+   - **Commander Dispatch (New in v3.0):** Designated Commander breaks user goals into subtasks -> dispatches to workers (parallel when safe) -> synthesizes final answer across 1–3 rounds.
 
-**P1:** Group Chat Multi-Agent (F-07), Sinkronisasi Kuota (F-08), Ekspor/Impor Konfigurasi JSON (F-09), Tema Dinamis / Material You (F-10).
-**P2 (roadmap):** Proxy per Akun (F-11), Notifikasi Aktivitas (F-12), Widget Home Screen (F-13).
+3. **3-Tab WeChat/QQ Mobile Layout (`Pesan` · `Kontak` · `Saya`)**
+   - **Pesan:** Unified chronological hub merging Group Rooms + Direct Chats, live orchestration banner, and top-right `+` quick menu.
+   - **Kontak:** QQ-style collapsible provider groups (`Grup Saya`, `Muse · Meta`, `OpenAI API`, `Situs Kustom`), compact Quota Progress Bar + Reset Countdown, **Smart Switch** (jump to highest remaining quota account), **Lightweight Direct Chat (⚡)**, WebView Pro, and **Import / Copy Cookie** (`cookies.txt`, JSON array, raw `Cookie:` header).
+   - **Saya:** Native Muse Protocol & Safe Auto-Approve toggles, Keep-Alive 24/7 Foreground Service, Warm WebView Pool capacity, Router Proxy Pool manager, Biometric Lock, Theme, Encrypted `.muse`/JSON backup, and Live Calibration Inspector.
 
-## Tech Stack
+4. **Router Proxy Pool & Dynamic IP Rotation**
+   - Supports `HTTP`, `HTTPS`, and `SOCKS5` (with optional `user:pass` auth), port range expansion (`:17891-17895`), `{account}`/`{session}`/`{rand}` templates, live **Latency & Exit IP** probing, and 1-tap **"Ganti IP"** per account.
 
-| Komponen | Teknologi |
-|---|---|
-| Bahasa / UI | Kotlin, Jetpack Compose + Material 3 |
-| WebView Isolation | AndroidX WebKit (`androidx.webkit:webkit` ≥ 1.12.0, `WebViewFeature.MULTI_PROFILE`) |
-| Database | Room (SQLite) |
-| DI | Hilt |
-| Async | Kotlin Coroutines + Flow |
-| Arsitektur | MVVM + Repository Pattern, Unidirectional Data Flow |
-| Build / CI/CD | Gradle (Kotlin DSL), GitHub Actions |
-| Platform | Android minSdk 24, targetSdk 35 |
+## Build & Verification
 
-## Prinsip
-
-- **Isolasi 100%** — tidak ada cookie leak / session bleed antar profil.
-- **Zero-cost** — tidak ada server, tidak ada database cloud, semua data lokal.
-- **Privasi** — tidak ada kredensial disimpan, tidak ada telemetri, tidak ada analytics.
-- **Performa** — cold start < 2 detik, switching akun < 1 detik, APK < 15 MB.
-
-## Dokumen
-
-- 📄 **PRD lengkap:** [docs/PRD.md](docs/PRD.md) — visi, lingkup F-01…F-13, kebutuhan fungsional & non-fungsional, arsitektur, CI/CD, roadmap, risiko, dan Definition of Done.
-
-## Build
-
-APK debug ter-build otomatis di GitHub Actions pada setiap push ke `main` (`.github/workflows/android-build.yml`), dan tersedia sebagai artifact `muse-nexus-debug`.
-
-Status Fase 0: skeleton proyek (Gradle wrapper, modul `app`, `MainActivity` Compose) adalah langkah berikutnya setelah repo ini — lihat roadmap di PRD §9.
-
-## Referensi Arsitektur
-
-- [`ldjx7/multi-agent-account-manager`](https://github.com/ldjx7/multi-agent-account-manager) — bukti konsep isolasi sesi per-akun dengan WebView `MULTI_PROFILE` (Tauri 2). Muse Nexus menerjemahkan pelajaran arsitekturnya ke Android native Kotlin.
-- AndroidX WebKit `Profile` & `ProfileStore` API.
-
-## Definition of Done (MVP)
-
-- [ ] Pengguna dapat menambah minimal 3 akun Muse.ai yang berbeda
-- [ ] Setiap akun memiliki sesi login yang terisolasi total (tidak saling logout)
-- [ ] Quick Switcher berpindah antar akun dalam < 1 detik
-- [ ] APK ter-build otomatis di GitHub Actions pada setiap push ke `main`
-- [ ] Tidak ada crash selama 30 menit penggunaan intensif
-- [ ] Dokumentasi mencakup cara build dan cara pakai
+- Pure-Kotlin protocol, crypto (`X25519`, `Noise_XX_25519_AESGCM_SHA256`), Protobuf codec, JSON parser, Cookie importer, Proxy Pool resolver, Commander planner, and orchestration policies are covered by JVM unit tests (`./gradlew testDebugUnitTest`).
+- Release & Debug APKs are built via GitHub Actions (`.github/workflows/android-build.yml`).
