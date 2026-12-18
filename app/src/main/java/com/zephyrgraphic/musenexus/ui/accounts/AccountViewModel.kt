@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -75,8 +77,19 @@ class AccountViewModel @Inject constructor(
         observeAccounts()
     }
 
+    /** Launch dengan jaring pengaman: exception DAO/network jadi pesan error, bukan crash. */
+    private fun launchSafe(block: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update { it.copy(errorMessage = e.message ?: "Terjadi kesalahan", isLoading = false) }
+        }
+    }
+
     private fun observeAccounts() {
-        viewModelScope.launch {
+        launchSafe {
             repository.getAllAccounts().collect { accounts ->
                 _uiState.update { state ->
                     val active = state.activeAccount?.let { cur ->
@@ -91,7 +104,7 @@ class AccountViewModel @Inject constructor(
     fun addAccount(name: String, defaultRole: String? = null) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        viewModelScope.launch {
+        launchSafe {
             repository.insertAccount(
                 AccountEntity(
                     displayName = trimmed,
@@ -114,7 +127,7 @@ class AccountViewModel @Inject constructor(
     ) {
         val trimmed = name.trim()
         if (trimmed.isEmpty() || baseUrl.isBlank()) return
-        viewModelScope.launch {
+        launchSafe {
             repository.insertAccount(
                 AccountEntity(
                     displayName = trimmed,
@@ -143,7 +156,7 @@ class AccountViewModel @Inject constructor(
         val trimmed = name.trim()
         val url = siteUrl.trim().let { if ("://" in it) it else "https://$it" }
         if (trimmed.isEmpty() || url.length < 10) return
-        viewModelScope.launch {
+        launchSafe {
             repository.insertAccount(
                 AccountEntity(
                     displayName = trimmed,
@@ -160,20 +173,20 @@ class AccountViewModel @Inject constructor(
     }
 
     fun toggleLightweightMode(account: AccountEntity, enabled: Boolean) {
-        viewModelScope.launch {
+        launchSafe {
             repository.setLightweightMode(account.id, enabled)
         }
     }
 
     fun setAdvancedProxy(account: AccountEntity, poolId: String?, urlOverride: String?) {
-        viewModelScope.launch {
+        launchSafe {
             val salt = account.proxySessionSalt ?: ProxyPoolResolver.newSessionSalt()
             repository.setAdvancedProxy(account.id, poolId, urlOverride, salt)
         }
     }
 
     fun rotateAccountIp(account: AccountEntity, onRotated: (String) -> Unit = {}) {
-        viewModelScope.launch {
+        launchSafe {
             val newSalt = ProxyPoolResolver.newSessionSalt()
             repository.rotateProxySessionSalt(account.id, newSalt)
             onRotated("IP sesi diputar (salt: $newSalt)")
@@ -181,7 +194,7 @@ class AccountViewModel @Inject constructor(
     }
 
     fun updateApiConfig(account: AccountEntity, baseUrl: String, apiKey: String?, model: String) {
-        viewModelScope.launch {
+        launchSafe {
             repository.updateApiConfig(account.id, baseUrl, apiKey, model)
             repository.updateRichQuota(account.id, model.trim(), 100, "API Siap", null)
         }
@@ -189,7 +202,7 @@ class AccountViewModel @Inject constructor(
 
     fun updateSiteUrl(account: AccountEntity, siteUrl: String) {
         val url = siteUrl.trim().let { if ("://" in it) it else "https://$it" }
-        viewModelScope.launch {
+        launchSafe {
             repository.updateSiteUrl(account.id, url)
             repository.updateLastUrl(account.id, url)
         }
@@ -200,14 +213,14 @@ class AccountViewModel @Inject constructor(
         apiKey: String?,
         onResult: (Result<List<String>>) -> Unit
     ) {
-        viewModelScope.launch {
+        launchSafe {
             val res = openAiApiClient.fetchModels(baseUrl, apiKey, proxy = null)
             onResult(res)
         }
     }
 
     fun importCookies(account: AccountEntity, rawText: String, onDone: (Int, List<String>) -> Unit) {
-        viewModelScope.launch {
+        launchSafe {
             val summary = CookieStoreBridge.importIntoAccount(account, rawText)
             if (summary.importedCount > 0) {
                 repository.updateLoginStatus(account.id, true)
@@ -221,13 +234,13 @@ class AccountViewModel @Inject constructor(
         CookieStoreBridge.exportCookieHeader(account)
 
     fun findSmartSwitchTarget(excludeId: String? = null, onFound: (AccountEntity?) -> Unit) {
-        viewModelScope.launch {
+        launchSafe {
             onFound(repository.findSmartSwitchCandidate(excludeId))
         }
     }
 
     fun switchAccount(accountId: String) {
-        viewModelScope.launch {
+        launchSafe {
             repository.updateLastUsed(accountId, System.currentTimeMillis())
             val account = repository.getAccountById(accountId)
             _uiState.update { it.copy(activeAccount = account) }
@@ -235,25 +248,25 @@ class AccountViewModel @Inject constructor(
     }
 
     fun wakeAccount(account: AccountEntity) {
-        viewModelScope.launch {
+        launchSafe {
             warmPool.wake(account, account.lastUrl)
         }
     }
 
     fun hibernateAccount(accountId: String) {
-        viewModelScope.launch {
+        launchSafe {
             warmPool.hibernate(accountId)
         }
     }
 
     fun hibernateAll() {
-        viewModelScope.launch {
+        launchSafe {
             warmPool.hibernateAll()
         }
     }
 
     fun wakeOnlineAccounts() {
-        viewModelScope.launch {
+        launchSafe {
             val all = _uiState.value.accounts
             val prioritized = all.filter { it.isLoggedIn }.ifEmpty { all }
             warmPool.wakeBatch(prioritized)
@@ -265,7 +278,7 @@ class AccountViewModel @Inject constructor(
     fun stopActiveGroup() = orchestrator.stopRun()
 
     fun runHealthSweep() {
-        viewModelScope.launch {
+        launchSafe {
             val summary = healthSweeper.sweepAll()
             _uiState.update {
                 it.copy(
@@ -282,7 +295,7 @@ class AccountViewModel @Inject constructor(
     }
 
     fun onWebViewPageFinished(account: AccountEntity) {
-        viewModelScope.launch {
+        launchSafe {
             val cfg = calibrationStore.current
             val nowLoggedIn = repository.checkLoginStatus(
                 account = account,
@@ -296,35 +309,35 @@ class AccountViewModel @Inject constructor(
     }
 
     fun setProxy(account: AccountEntity, host: String?, port: Int?) {
-        viewModelScope.launch { repository.setProxy(account.id, host, port) }
+        launchSafe { repository.setProxy(account.id, host, port) }
     }
 
     fun setNotifyEnabled(account: AccountEntity, enabled: Boolean) {
-        viewModelScope.launch { repository.setNotifyEnabled(account.id, enabled) }
+        launchSafe { repository.setNotifyEnabled(account.id, enabled) }
     }
 
     fun setDefaultRole(account: AccountEntity, role: String?) {
-        viewModelScope.launch { repository.updateDefaultRole(account.id, role) }
+        launchSafe { repository.updateDefaultRole(account.id, role) }
     }
 
     fun onWebViewUrlChanged(accountId: String, url: String?) {
-        viewModelScope.launch { repository.updateLastUrl(accountId, url) }
+        launchSafe { repository.updateLastUrl(accountId, url) }
     }
 
     fun renameAccount(account: AccountEntity, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty() || trimmed == account.displayName) return
-        viewModelScope.launch { repository.renameAccount(account.id, trimmed) }
+        launchSafe { repository.renameAccount(account.id, trimmed) }
     }
 
     fun onEmailDetected(account: AccountEntity, email: String?) {
         if (email.isNullOrBlank() || email == account.email) return
-        viewModelScope.launch { repository.updateEmail(account.id, email) }
+        launchSafe { repository.updateEmail(account.id, email) }
     }
 
     /** Evict any warm WebView BEFORE deleting the profile (AndroidX ProfileStore rule). */
     fun deleteAccount(account: AccountEntity) {
-        viewModelScope.launch {
+        launchSafe {
             warmPool.evictAndDestroy(account.id)
             runtimeRegistry.remove(account.id)
             repository.deleteAccount(account)
@@ -333,7 +346,7 @@ class AccountViewModel @Inject constructor(
 
     /** Evict any warm WebView BEFORE wiping profile cookies on logout. */
     fun logoutAccount(account: AccountEntity) {
-        viewModelScope.launch {
+        launchSafe {
             warmPool.evictAndDestroy(account.id)
             repository.logoutAccount(account)
         }
@@ -341,7 +354,7 @@ class AccountViewModel @Inject constructor(
 
     fun onQuotaDetected(account: AccountEntity, quota: String?) {
         if (quota.isNullOrBlank() || quota == account.quotaInfo) return
-        viewModelScope.launch {
+        launchSafe {
             repository.updateQuota(account.id, quota, System.currentTimeMillis())
         }
     }
@@ -355,7 +368,7 @@ class AccountViewModel @Inject constructor(
         onDone: (Int) -> Unit,
         onError: (String) -> Unit
     ) {
-        viewModelScope.launch {
+        launchSafe {
             try {
                 val json = MuseFileCrypto.decrypt(fileBytes, passphrase)
                 importAccounts(json, onDone)
@@ -368,7 +381,7 @@ class AccountViewModel @Inject constructor(
     fun exportJson(): String = AccountConfigExporter.toJson(_uiState.value.accounts)
 
     fun importAccounts(json: String, onDone: (Int) -> Unit) {
-        viewModelScope.launch {
+        launchSafe {
             val parsed = AccountConfigExporter.parseJson(json)
             val existing = _uiState.value.accounts
             var added = 0

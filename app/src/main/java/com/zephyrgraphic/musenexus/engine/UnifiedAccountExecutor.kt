@@ -9,6 +9,7 @@ import com.zephyrgraphic.musenexus.protocol.MuseProtocolClient
 import com.zephyrgraphic.musenexus.protocol.OpenAiApiClient
 import com.zephyrgraphic.musenexus.protocol.ProtocolOutcome
 import com.zephyrgraphic.musenexus.proxy.ProxyPoolResolver
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -66,7 +67,8 @@ class UnifiedAccountExecutor @Inject constructor(
                                 errorNote = null
                             )
                         }
-                        val outcome = museProtocolClient.sendAndStreamReply(
+                        val outcome = try {
+                            museProtocolClient.sendAndStreamReply(
                             cookieHeader = cookieHeader,
                             proxy = resolvedProxy,
                             prompt = prompt,
@@ -85,7 +87,14 @@ class UnifiedAccountExecutor @Inject constructor(
                                     it.copy(liveSnippet = statusText)
                                 }
                             }
-                        )
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // Exception protokol tak terduga tidak boleh crash /
+                            // meninggalkan registry STREAMING: jatuh ke WebView.
+                            ProtocolOutcome.FallbackWebView(e.message ?: "Protokol native gagal")
+                        }
                         when (outcome) {
                             is ProtocolOutcome.Ok -> {
                                 runtimeRegistry.update(account.id) {
@@ -290,7 +299,7 @@ class UnifiedAccountExecutor @Inject constructor(
             },
             onFailure = { err ->
                 val msg = err.message ?: "API error"
-                val isRateLimit = msg.contains("429") || msg.contains("rate", ignoreCase = true) || msg.contains("quota", ignoreCase = true)
+                val isRateLimit = msg.contains("429") || msg.contains("rate limit", ignoreCase = true) || msg.contains("rate_limit", ignoreCase = true) || msg.contains("quota", ignoreCase = true)
                 runtimeRegistry.update(account.id) {
                     it.copy(
                         status = if (isRateLimit) RuntimeStatus.RATE_LIMITED else RuntimeStatus.ERROR,

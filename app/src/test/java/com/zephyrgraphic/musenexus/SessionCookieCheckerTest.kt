@@ -23,6 +23,13 @@ class SessionCookieCheckerTest {
     }
 
     @Test
+    fun markerInValueOnlyMeansLoggedOut() {
+        // Marker hanya dicocokkan pada nama cookie, bukan value.
+        assertFalse(SessionCookieChecker.containsSessionMarker("theme=author_dark; pref=session"))
+        assertTrue(SessionCookieChecker.containsSessionMarker("theme=dark; session_token=abc"))
+    }
+
+    @Test
     fun emailResultUnwrapped() {
         assertEquals("user@example.com", EmailDetector.parseResult("\"user@example.com\""))
         assertNull(EmailDetector.parseResult("\"\""))

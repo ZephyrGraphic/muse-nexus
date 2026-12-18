@@ -132,9 +132,9 @@ fun SettingsAndInspectorScreen(
     ) { uri ->
         if (uri != null) {
             runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(accountViewModel.exportJson().toByteArray(Charsets.UTF_8))
-                }
+                val out = context.contentResolver.openOutputStream(uri)
+                    ?: error("Tidak bisa membuka file tujuan")
+                out.use { it.write(accountViewModel.exportJson().toByteArray(Charsets.UTF_8)) }
                 statusDialogMessage = "Ekspor JSON selesai."
             }.onFailure { statusDialogMessage = "Ekspor gagal: ${it.message}" }
         }
@@ -157,22 +157,30 @@ fun SettingsAndInspectorScreen(
     ) { uri ->
         if (uri != null && pendingExportPass.isNotEmpty()) {
             runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(accountViewModel.exportEncrypted(pendingExportPass))
-                }
+                val out = context.contentResolver.openOutputStream(uri)
+                    ?: error("Tidak bisa membuka file tujuan")
+                out.use { it.write(accountViewModel.exportEncrypted(pendingExportPass)) }
                 statusDialogMessage = "Ekspor terenkripsi (.muse) selesai."
             }.onFailure { statusDialogMessage = "Ekspor terenkripsi gagal: ${it.message}" }
-            pendingExportPass = ""
         }
+        // Passphrase tidak boleh tertinggal di state, termasuk saat batal.
+        pendingExportPass = ""
     }
     val importMuseLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             runCatching {
-                pendingImportBytes = context.contentResolver.openInputStream(uri)?.readBytes()
-                if (pendingImportBytes != null) showImportPassDialog = true
-                else statusDialogMessage = "Impor gagal: file tidak bisa dibaca."
+                val bytes = context.contentResolver.openInputStream(uri)?.readBytes()
+                when {
+                    bytes == null -> statusDialogMessage = "Impor gagal: file tidak bisa dibaca."
+                    bytes.size > 5 * 1024 * 1024 ->
+                        statusDialogMessage = "Impor gagal: file terlalu besar (maks 5 MB)."
+                    else -> {
+                        pendingImportBytes = bytes
+                        showImportPassDialog = true
+                    }
+                }
             }.onFailure { statusDialogMessage = "Impor gagal: file tidak bisa dibaca." }
         }
     }

@@ -292,9 +292,10 @@ class MainActivity : FragmentActivity() {
                                 ) { entry ->
                                     val accountId = entry.arguments?.getString("accountId") ?: return@composable
                                     val webAccounts = accountState.accounts.filter { it.parsedProvider() != ProviderType.OPENAI_API }
+                                    // Jangan diam-diam membuka akun lain bila id
+                                    // tidak ditemukan (terhapus/bertipe API):
+                                    // WebViewScreen menampilkan state kosong.
                                     val target = webAccounts.firstOrNull { it.id == accountId }
-                                        ?: accountState.activeAccount
-                                        ?: webAccounts.firstOrNull()
                                     WebViewScreen(
                                         account = target,
                                         accounts = webAccounts,

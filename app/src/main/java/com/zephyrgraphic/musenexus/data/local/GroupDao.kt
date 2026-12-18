@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -17,7 +18,7 @@ interface GroupDao {
     @Query("SELECT * FROM group_rooms WHERE id = :roomId")
     suspend fun getRoomById(roomId: String): GroupRoomEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertRoom(room: GroupRoomEntity)
 
     @Query("UPDATE group_rooms SET mode = :mode, updatedAt = :updatedAt WHERE id = :roomId")
@@ -47,10 +48,10 @@ interface GroupDao {
     @Query("SELECT * FROM group_members WHERE roomId = :roomId ORDER BY orderIndex ASC")
     suspend fun getMembersOnce(roomId: String): List<GroupMemberEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertMember(member: GroupMemberEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertMembers(members: List<GroupMemberEntity>)
 
     @Query("DELETE FROM group_members WHERE roomId = :roomId AND accountId = :accountId")

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -43,7 +44,7 @@ interface ProxyPoolDao {
     @Query("SELECT * FROM proxy_pools WHERE id = :id")
     suspend fun getPoolById(id: String): ProxyPoolEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(pool: ProxyPoolEntity)
 
     @Query("UPDATE proxy_pools SET lastTestSummary = :summary, updatedAt = :updatedAt WHERE id = :id")
