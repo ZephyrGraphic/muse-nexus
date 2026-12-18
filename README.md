@@ -1,4 +1,4 @@
-# Muse Nexus v3.0 — Multi-Provider AI Account & A2A Orchestration Command Center
+# Muse Nexus v3.0.2 — Multi-Provider AI Account & A2A Orchestration Command Center
 
 Native Android application built with **Kotlin**, **Jetpack Compose (Material 3 — Obsidian Command-Center)**, **Room (v6)**, **Hilt**, **OkHttp 4**, and **AndroidX WebKit `MULTI_PROFILE`**.
 
@@ -28,3 +28,16 @@ Native Android application built with **Kotlin**, **Jetpack Compose (Material 3 
 
 - Pure-Kotlin protocol, crypto (`X25519`, `Noise_XX_25519_AESGCM_SHA256`), Protobuf codec, JSON parser, Cookie importer, Proxy Pool resolver, Commander planner, and orchestration policies are covered by JVM unit tests (`./gradlew testDebugUnitTest`).
 - Release & Debug APKs are built via GitHub Actions (`.github/workflows/android-build.yml`).
+
+## Changelog
+
+### v3.0.2 — Polish & stabilitas
+- `evalJs` WebView kini ber-timeout (15 dtk): turn tidak lagi menggantung selamanya bila WebView di-destroy sebelum callback JS kembali.
+- Group orchestrator: run baru menunggu run lama selesai unwind, state run lama tidak mereset run baru (generation guard), exception di tengah run tidak lagi crash app, dan gate approval/manual punya timeout (10/15 menit → Skip).
+- Exception protokol native tak terduga jatuh ke fallback WebView (bukan crash / registry macet); deteksi rate-limit tidak lagi salah mengira kata "generated".
+- Detach WebView basi tidak membunuh callback attach yang lebih baru; client WebView dilepas sebelum destroy.
+- Hapus grup kini minta konfirmasi (target sentuh 48dp); route WebView tidak lagi diam-diam membuka akun lain bila id tidak ditemukan.
+- Prompt permission/file/geolokasi WebView yang pending dibatalkan saat keluar screen; ekspor yang gagal membuka file tidak lagi dilaporkan sukses; passphrase ekspor selalu dibersihkan; impor `.muse` dibatasi 5 MB.
+- DAO memakai `@Upsert` (bukan REPLACE) agar update akun/room/member tidak menghapus data anak via FK CASCADE.
+- Deteksi login mencocokkan marker hanya pada nama cookie, bukan value.
+- Semua launch di AccountViewModel ber-jaring pengaman: error jadi pesan, bukan crash.

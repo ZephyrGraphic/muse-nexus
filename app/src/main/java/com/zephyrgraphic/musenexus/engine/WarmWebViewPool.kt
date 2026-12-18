@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -305,8 +306,13 @@ class WarmWebViewPool @Inject constructor(
     fun detachFromContainer(accountId: String, expectedContainer: FrameLayout? = null) {
         scope.launch {
             val slot = slots[accountId] ?: return@launch
-            slot.uiCallbacks = null
             val parent = slot.webView.parent as? ViewGroup
+            // Detach basi (antre di scope) tidak boleh membunuh callback/context
+            // attach yang lebih baru di container lain.
+            if (expectedContainer != null && parent != null && parent != expectedContainer) {
+                return@launch
+            }
+            slot.uiCallbacks = null
             if (parent != null && (expectedContainer == null || parent == expectedContainer)) {
                 parent.removeView(slot.webView)
             }
@@ -852,6 +858,11 @@ class WarmWebViewPool @Inject constructor(
         slot.contextWrapper.baseContext = appContext
         runCatching {
             slot.webView.stopLoading()
+            // Lepas client dulu agar callback yang sudah antre (onPageFinished
+            // dsb.) tidak menyentuh WebView yang sudah di-destroy.
+            slot.webView.webViewClient = WebViewClient()
+            slot.webView.webChromeClient = null
+            slot.webView.setDownloadListener(null)
             slot.webView.removeJavascriptInterface("MuseBridge")
             slot.webView.destroy()
         }
@@ -862,9 +873,14 @@ class WarmWebViewPool @Inject constructor(
     }
 
     private suspend fun evalJs(webView: WebView, script: String): String? =
-        suspendCancellableCoroutine { cont ->
-            webView.evaluateJavascript(script) { value ->
-                if (cont.isActive) cont.resume(value)
+        // Timeout wajib: bila WebView di-destroy/hibernate sebelum callback JS
+        // kembali, evaluateJavascript tidak pernah memanggil callback dan
+        // coroutine akan menggantung selamanya (membatalkan cap turn).
+        withTimeoutOrNull(15_000L) {
+            suspendCancellableCoroutine { cont ->
+                webView.evaluateJavascript(script) { value ->
+                    if (cont.isActive) cont.resume(value)
+                }
             }
         }
 

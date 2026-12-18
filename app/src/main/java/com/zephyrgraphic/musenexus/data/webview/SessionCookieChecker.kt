@@ -19,6 +19,11 @@ object SessionCookieChecker {
         if (cookies.isNullOrBlank()) return false
         val effective = markers?.filter { it.isNotBlank() }?.ifEmpty { SESSION_MARKERS }
             ?: SESSION_MARKERS
-        return effective.any { marker -> cookies.contains(marker, ignoreCase = true) }
+        // Cocokkan marker hanya pada NAMA cookie, bukan value: cookie seperti
+        // "theme=author_dark" tidak boleh terbaca sebagai sesi login.
+        val names = cookies.split(';').map { it.substringBefore('=').trim() }
+        return effective.any { marker ->
+            names.any { name -> name.contains(marker, ignoreCase = true) }
+        }
     }
 }

@@ -121,8 +121,8 @@ fun WebViewScreen(
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val warmIds by warmPool.warmAccountIds.collectAsState()
-    var progress by remember { mutableFloatStateOf(0f) }
-    var loadError by remember { mutableStateOf<String?>(null) }
+    var progress by remember(account.id) { mutableFloatStateOf(0f) }
+    var loadError by remember(account.id) { mutableStateOf<String?>(null) }
     var containerRef by remember { mutableStateOf<FrameLayout?>(null) }
     var canGoBack by remember(account.id) { mutableStateOf(warmPool.canGoBack(account.id)) }
     var canGoForward by remember(account.id) { mutableStateOf(false) }
@@ -214,6 +214,8 @@ fun WebViewScreen(
                 }
                 if (needed.isEmpty()) request.grant(request.resources)
                 else {
+                    // Tolak request lama yang belum terjawab agar tidak menggantung.
+                    pendingWebPermission?.deny()
                     pendingWebPermission = request
                     appPermissionLauncher.launch(needed.toTypedArray())
                 }
@@ -230,6 +232,7 @@ fun WebViewScreen(
                 if (hasPerm(Manifest.permission.ACCESS_FINE_LOCATION)) {
                     callback.invoke(origin, true, false)
                 } else {
+                    pendingGeo?.let { (oldOrigin, oldCallback) -> oldCallback.invoke(oldOrigin, false, false) }
                     pendingGeo = origin to callback
                     appPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
                 }
@@ -252,6 +255,14 @@ fun WebViewScreen(
 
     DisposableEffect(account.id) {
         onDispose {
+            // Batalkan prompt WebView yang masih pending: tanpa ini input
+            // file/permission/geolokasi halaman mati sampai reload.
+            pendingWebPermission?.deny()
+            pendingWebPermission = null
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
+            pendingGeo?.let { (origin, callback) -> callback.invoke(origin, false, false) }
+            pendingGeo = null
             warmPool.detachFromContainer(account.id, containerRef)
         }
     }

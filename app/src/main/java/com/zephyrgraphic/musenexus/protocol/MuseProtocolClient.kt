@@ -529,7 +529,7 @@ class MuseProtocolClient @Inject constructor(
         }
 
         val ws = openedWs ?: return ProtocolOutcome.FallbackWebView(lastErr ?: "Noise WS gagal terhubung")
-        val chan = openedChan!!
+        val chan = openedChan ?: return ProtocolOutcome.FallbackWebView(lastErr ?: "Noise WS gagal terhubung")
 
         val hs = NoiseXX.InitiatorHandshake()
         val msg1 = hs.writeMessage1()

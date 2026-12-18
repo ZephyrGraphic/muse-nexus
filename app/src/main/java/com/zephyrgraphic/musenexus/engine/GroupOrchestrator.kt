@@ -27,7 +27,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
@@ -81,7 +84,10 @@ class GroupOrchestrator @Inject constructor(
     private val runtimeRegistry: AccountRuntimeRegistry
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var activeJob: Job? = null
+    @Volatile private var activeJob: Job? = null
+    // Generasi run: finally/catch run lama yang baru saja dibatalkan tidak
+    // boleh mereset state milik run baru yang menggantikannya.
+    private val runGeneration = AtomicInteger(0)
 
     private sealed interface GateDecision {
         data class Approve(val editedPrompt: String?) : GateDecision
@@ -106,11 +112,16 @@ class GroupOrchestrator @Inject constructor(
         val text = rawText.trim()
         if (text.isEmpty()) return
 
-        activeJob?.cancel()
+        val generation = runGeneration.incrementAndGet()
+        val previousJob = activeJob
+        previousJob?.cancel()
         approvalDeferred?.cancel()
         manualDeferred?.cancel()
 
         activeJob = scope.launch {
+            // Tunggu run lama benar-benar selesai unwind sebelum mulai, agar
+            // dua run tidak menulis DB/state bersamaan.
+            previousJob?.join()
             val room = groupRepository.getRoomById(roomId) ?: return@launch
             val members = groupRepository.getMembersOnce(roomId).filterNot { it.isMuted }
             val accountsById = accountRepository.getAllAccountsOnce().associateBy { it.id }
@@ -146,16 +157,25 @@ class GroupOrchestrator @Inject constructor(
                     RoomMode.BROADCAST_POOL -> runBroadcastOrPool(room, text, poolMultiLine, activeMembers, accountsById)
                     RoomMode.COMMANDER -> runCommanderFlow(room, text, activeMembers, accountsById)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Jangan crash app karena exception DB/executor di tengah run.
+                if (runGeneration.get() == generation) {
+                    _state.update { it.copy(statusBanner = "Run berhenti karena error: ${e.message ?: e.javaClass.simpleName}") }
+                }
             } finally {
-                _state.update {
-                    it.copy(
-                        isRunning = false,
-                        isPaused = false,
-                        activeSpeakerAccountId = null,
-                        activeSpeakerName = null,
-                        pendingApproval = null,
-                        manualRecovery = null
-                    )
+                if (runGeneration.get() == generation) {
+                    _state.update {
+                        it.copy(
+                            isRunning = false,
+                            isPaused = false,
+                            activeSpeakerAccountId = null,
+                            activeSpeakerName = null,
+                            pendingApproval = null,
+                            manualRecovery = null
+                        )
+                    }
                 }
             }
         }
@@ -163,7 +183,8 @@ class GroupOrchestrator @Inject constructor(
 
     /** Continue an A2A room for [extraTurns] more rounds without a new user message. */
     fun continueConversation(roomId: String, extraTurns: Int = 2) {
-        if (_state.value.isRunning) return
+        if (_state.value.isRunning || activeJob?.isActive == true) return
+        val generation = runGeneration.incrementAndGet()
         activeJob = scope.launch {
             val room = groupRepository.getRoomById(roomId) ?: return@launch
             val members = groupRepository.getMembersOnce(roomId).filterNot { it.isMuted }
@@ -173,16 +194,24 @@ class GroupOrchestrator @Inject constructor(
             val tempRoom = room.copy(maxAutoTurns = extraTurns.coerceIn(1, 20))
             try {
                 runRoundtable(tempRoom, activeMembers, accountsById)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (runGeneration.get() == generation) {
+                    _state.update { it.copy(statusBanner = "Run berhenti karena error: ${e.message ?: e.javaClass.simpleName}") }
+                }
             } finally {
-                _state.update {
-                    it.copy(
-                        isRunning = false,
-                        isPaused = false,
-                        activeSpeakerAccountId = null,
-                        activeSpeakerName = null,
-                        pendingApproval = null,
-                        manualRecovery = null
-                    )
+                if (runGeneration.get() == generation) {
+                    _state.update {
+                        it.copy(
+                            isRunning = false,
+                            isPaused = false,
+                            activeSpeakerAccountId = null,
+                            activeSpeakerName = null,
+                            pendingApproval = null,
+                            manualRecovery = null
+                        )
+                    }
                 }
             }
         }
@@ -197,6 +226,7 @@ class GroupOrchestrator @Inject constructor(
     }
 
     fun stopRun() {
+        runGeneration.incrementAndGet()
         approvalDeferred?.complete(GateDecision.Stop)
         manualDeferred?.complete(ManualDecision.Stop)
         activeJob?.cancel()
@@ -719,8 +749,13 @@ class GroupOrchestrator @Inject constructor(
                     )
                 )
             }
-            val decision = gate.await()
-            approvalDeferred = null
+            // Timeout agar run tidak macet selamanya bila prompt persetujuan
+            // diabaikan/ditutup; diperlakukan sebagai Skip.
+            val decision = try {
+                withTimeoutOrNull(10 * 60_000L) { gate.await() } ?: GateDecision.Skip
+            } finally {
+                if (approvalDeferred === gate) approvalDeferred = null
+            }
             _state.update { it.copy(pendingApproval = null) }
             when (decision) {
                 is GateDecision.Approve -> {
@@ -835,8 +870,11 @@ class GroupOrchestrator @Inject constructor(
                         )
                     )
                 }
-                val decision = manualGate.await()
-                manualDeferred = null
+                val decision = try {
+                    withTimeoutOrNull(15 * 60_000L) { manualGate.await() } ?: ManualDecision.Skip
+                } finally {
+                    if (manualDeferred === manualGate) manualDeferred = null
+                }
                 _state.update { it.copy(manualRecovery = null) }
                 when (decision) {
                     is ManualDecision.Submit -> {

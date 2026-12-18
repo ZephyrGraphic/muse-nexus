@@ -259,7 +259,7 @@ fun BroadcastScreen(
                             )
                         }
                         capturedReply != null -> {
-                            val preview = capturedReply!!.let {
+                            val preview = capturedReply.orEmpty().let {
                                 if (it.length > 160) it.take(160) + "…" else it
                             }
                             Text(

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,6 +44,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -116,6 +118,7 @@ fun MessagesHubScreen(
     var showAddMuse by remember { mutableStateOf(false) }
     var showAddApi by remember { mutableStateOf(false) }
     var showAddSite by remember { mutableStateOf(false) }
+    var roomToDelete by remember { mutableStateOf<GroupRoomEntity?>(null) }
 
     val latestDirectByAcc = remember(latestDirects) { latestDirects.associateBy { it.accountId } }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
@@ -216,7 +219,7 @@ fun MessagesHubScreen(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenRoom(orchestratorState.activeRoomId!!) }
+                            .clickable { orchestratorState.activeRoomId?.let(onOpenRoom) }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -363,8 +366,8 @@ fun MessagesHubScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         IconButton(
-                                            onClick = { groupRoomsViewModel.deleteRoom(room.id) },
-                                            modifier = Modifier.size(28.dp)
+                                            onClick = { roomToDelete = room },
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 Icons.Filled.Delete,
@@ -488,6 +491,22 @@ fun MessagesHubScreen(
         }
     }
 
+    roomToDelete?.let { room ->
+        AlertDialog(
+            onDismissRequest = { roomToDelete = null },
+            title = { Text("Hapus grup?") },
+            text = { Text("Grup \"${room.name}\" beserta seluruh riwayat chat-nya akan dihapus permanen.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    groupRoomsViewModel.deleteRoom(room.id)
+                    roomToDelete = null
+                }) { Text("Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { roomToDelete = null }) { Text("Batal") }
+            }
+        )
+    }
     if (showAddMuse) {
         AddMuseAccountSheet(
             onDismiss = { showAddMuse = false },
